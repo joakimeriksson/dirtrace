@@ -1,0 +1,72 @@
+# Dirtrace
+
+Mad-Max-style off-road racing in the desert mountains, in the spirit of Motorstorm: buggies,
+armoured war rigs and dirt bikes in one pack, on a wide dirt track with a canyon, a gully jump,
+a split route and a mud crossing. Godot 4.7, GDScript.
+
+## Run
+
+```sh
+godot --path .                          # title -> garage -> race
+godot --path . res://scenes/race.tscn   # straight into a race (buggy)
+DR_VEHICLE=bike godot --path . res://scenes/race.tscn
+```
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| Throttle / brake (reverse) | W / S, arrows | R2 / L2 |
+| Steer | A / D, arrows | left stick |
+| Boost (overheats!) | Shift / N | ✕ / A |
+| Handbrake | Space | □ / X |
+| Lean / air pitch | I / K (or throttle/brake in the air) | left stick up/down |
+| Reset to track | R | △ / Y |
+| Look back / camera | C / V | L1 / Select |
+| Pause | Esc | Start |
+
+Boost heats the engine. Past 80% the gauge flashes; at 100% it blows. Mud and water cool it faster.
+
+## Layout
+
+- `scripts/vehicle.gd`: raycast-suspension rigid body with a friction circle per tyre, traction
+  control, boost heat, crashes and wrecks, bike lean controller. Classes are in `vehicle_defs.gd`.
+- `scripts/race.gd`: grid, countdown, laps (quarter checkpoints), positions, results.
+  `track.gd` holds the racing lines (main loop + branch), `terrain.gd` the heightmap collider,
+  the GPU terrain mesh and surface queries, `scenery.gd` the props.
+- `scripts/ai_driver.gd`: follows the line, brakes by corner radius, boosts on straights,
+  picks the branch, recovers from spins and getting lost.
+- `scripts/engine_audio.gd`, `sfx.gd`, `ambience.gd`: sound, from the gamesynth GDExtension
+  (`addons/gamesynth`, built from `~/work/gamesynth`), plus two model files in `audio/models/`.
+- `shaders/`: terrain, desert sky, vehicle paint and dirt overlay, banner, water.
+
+## Rebuilding generated content
+
+```sh
+python3 tools/track/bake_track.py tools/track/rustback_ridge.json tracks/rustback --preview /tmp/track.png
+python3 tools/fetch_textures.py           # CC0 textures from Poly Haven -> assets/textures/
+python3 tools/pack_terrain_textures.py    # -> assets/terrain/*.png (git-ignored, needed to run)
+for v in buggy rig bike; do
+  /Applications/Blender.app/Contents/MacOS/Blender -b -P tools/blender/build_$v.py -- models/vehicles/$v.glb
+done
+tools/sync_gamesynth.sh                   # rebuild and copy the sound engine
+```
+
+Music: ACE-Step 1.5 XL on the DGX Spark. The spec is `tools/music/grunge15.json`. Generate with
+`generate15.py --spec ../grunge15.json --out ../out_dirtrace` on the Spark, then
+`SPARK_OUT=music-gen/out_dirtrace tools/music/fetch.sh` to master the takes into `audio/music/`.
+Files named `race_*` play during races and on the title screen.
+
+## Test hooks
+
+- `DR_AUTOPILOT=1`: the AI drives your vehicle.
+- `DR_QUIT_AFTER=<s>`: quit after that much race time.
+- `DR_WATCH=<name>`: trace one racer's physics.
+- `DR_SHOTS=<dir>` and `DR_SHOT_EVERY=<s>`: save screenshots.
+- `DR_NO_MUSIC=1`: no music.
+- `DR_GARAGE=1`: open straight into the garage.
+- `godot --headless --path . res://tools/drive_test.tscn`: physics on flat ground.
+- `DR_SHOTS=<dir> godot --path . res://tools/model_view.tscn`: turntable renders of the models.
+
+## Credits
+
+Textures: Poly Haven, CC0 (`assets/textures/CREDITS.txt`). Fonts: Black Ops One and Oswald,
+SIL OFL (`assets/fonts/`). Music: ACE-Step 1.5 XL. Sound: gamesynth.
