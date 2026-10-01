@@ -203,7 +203,7 @@ func _make_wheel(spec: Dictionary, node: Node3D, center: Vector3) -> Dictionary:
 		"contact": false,
 		"point": Vector3.ZERO,
 		"normal": Vector3.UP,
-		"length": def.rest,
+		"length": def.rest - _static_comp,   # sitting at ride height until the first ray says otherwise
 		"comp": 0.0,
 		"load": 0.0,
 		"slip": 0.0,

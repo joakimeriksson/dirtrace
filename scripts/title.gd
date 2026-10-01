@@ -47,6 +47,8 @@ func _ready() -> void:
 	_build_ui()
 	_show_vehicle()
 	Music.set_playlist(Music.INTRO)
+	if OS.has_environment("DR_GARAGE"):
+		_set_garage(true)
 	if Game.autopilot():
 		Game.start_race.call_deferred(Game.vehicle_id)
 
@@ -138,9 +140,9 @@ func _show_vehicle() -> void:
 	_display.set_physics_process(false)
 	var h := terrain.height_at(_spot.origin.x, _spot.origin.z)
 	_display.global_position = Vector3(_spot.origin.x, h, _spot.origin.z) + _spot.basis.x * 0.0
-	# Sit it on the ground at rest height.
-	var cs := Vehicle._static_comp_for(d)
-	_display.global_position.y = h + d.rest - cs + d.wheel_radius
+	# Models stand on their own origin; the grey-box hangs from its strut tops.
+	if not ResourceLoader.exists(d.model):
+		_display.global_position.y = h + d.rest - Vehicle._static_comp_for(d) + d.wheel_radius
 	_name.text = d.name
 	_class.text = d["class"].to_upper()
 	_blurb.text = d.blurb

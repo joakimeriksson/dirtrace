@@ -355,12 +355,12 @@ func _gantry() -> void:
 	sign.modulate = Color(0.95, 0.5, 0.15)
 	sign.outline_modulate = Color(0.08, 0.05, 0.03)
 	sign.outline_size = 40
-	sign.position = Vector3(0.0, 9.9, 0.55)
-	sign.rotation.y = PI
+	sign.double_sided = false   # each face reads the right way round from its own side
+	sign.position = Vector3(0.0, 9.9, 0.55)   # faces back down the grid
 	root.add_child(sign)
 	var sign2 := sign.duplicate() as Label3D
 	sign2.position = Vector3(0.0, 9.9, -0.55)
-	sign2.rotation.y = 0.0
+	sign2.rotation.y = PI
 	root.add_child(sign2)
 	var board := MeshInstance3D.new()
 	var pb := BoxMesh.new()
