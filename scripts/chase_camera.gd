@@ -31,9 +31,8 @@ func shake(amount: float) -> void:
 
 func set_target(v: Vehicle) -> void:
 	target = v
-	var box := v.get_node("Visual") as Node3D
 	# Scale the rig to the vehicle: a war rig needs the camera further back than a bike.
-	_size = clampf(v.def.box.z / 3.5, 0.7, 1.45)
+	_size = clampf(v.def.box.z / 3.5, 0.85, 1.45)
 	_snap()
 
 
@@ -86,6 +85,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		var dist: float = distance * _size * scale[0] * (1.0 + 0.12 * s)
 		var desired: Vector3 = t.origin - fwd * dist + Vector3.UP * height * _size * scale[1]
+		# Follow in the vehicle's frame of motion, so the gap doesn't stretch with speed.
+		_pos += target.linear_velocity * delta
 		_pos = _pos.lerp(desired, 1.0 - exp(-follow_speed * delta))
 		# Never let the camera sink below the ground under it.
 		var space := get_world_3d().direct_space_state
