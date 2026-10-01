@@ -1,0 +1,128 @@
+class_name AIDriver
+extends Node
+
+## Drives the parent Vehicle round the racing line: aims at a point ahead (further at speed),
+## brakes for corners it can't take flat, boosts on straights while the engine is cool enough,
+## sometimes takes the branch, and gets itself unstuck. `skill` spreads the field out.
+
+@export var skill := 1.0
+@export var lane := 0.0             ## preferred offset from the centre line, metres (+ right)
+@export var aggression := 0.5       ## how close to the limit it runs the boost
+@export var takes_branch := 0.5     ## chance of taking the branch each lap
+
+var race: Node        ## the Race, for the track and the vehicle's track state
+var _stuck := 0.0
+var _lost := 0.0
+var _reverse := 0.0
+var _choice_lap := -1
+var _go_branch := false
+var _wobble := 0.0
+@onready var vehicle: Vehicle = get_parent()
+
+
+func setup(p_race: Node, p_skill: float, p_lane: float) -> void:
+	race = p_race
+	skill = p_skill
+	lane = p_lane
+	aggression = randf_range(0.3, 0.9)
+	takes_branch = randf_range(0.2, 0.8)
+	_wobble = randf() * 100.0
+
+
+func _physics_process(delta: float) -> void:
+	if race == null or vehicle.is_wrecked:
+		return
+	var track: Track = race.track
+	var state: Dictionary = race.track_state(vehicle)
+	if state.is_empty():
+		return
+	var line := track.line_of(state)
+	var i: int = state.index
+	# Decide on the branch once per lap, a little before it.
+	var lap: int = race.lap_of(vehicle)
+	if lap != _choice_lap:
+		_choice_lap = lap
+		_go_branch = randf() < takes_branch
+	var speed := maxf(vehicle.speed, 0.0)
+	var ahead := int((7.0 + speed * 0.45) / track.step)
+	var target_line := line
+	var ti := i + ahead
+	var on_branch: bool = state.get("branch", false)
+	if not on_branch and track.branch and _go_branch:
+		var to_fork := posmod(track.branch_from - i, track.main.size())
+		if to_fork < ahead:
+			target_line = track.branch
+			ti = ahead - to_fork
+	elif on_branch and ti >= line.size():
+		target_line = track.main
+		ti = track.branch_to + (ti - line.size())
+	ti = target_line.at(ti)
+	_wobble += delta * 0.3
+	var offset := lane + sin(_wobble) * 1.5
+	var half := target_line.width[ti] * 0.5 - 2.0
+	var target := target_line.points[ti] + target_line.rights[ti] * clampf(offset, -half, half)
+	var local := vehicle.to_local(target)
+	var angle := atan2(local.x, -local.z)
+	# Proportional on the heading error, damped by the yaw rate so it doesn't saw at the wheel.
+	var bike: bool = vehicle.def.get("bike", false)
+	var yaw_rate := vehicle.angular_velocity.dot(vehicle.global_basis.y)
+	var steer := clampf(angle * (1.3 if bike else 1.9) + yaw_rate * (0.35 if bike else 0.25), -1.0, 1.0)
+
+	# Fastest speed that still lets it slow down for each corner coming up.
+	var g := 14.0
+	var grip: float = vehicle.def.grip * 0.62 * skill
+	var allowed := INF
+	var reach := int((speed * 2.0 + 20.0) / track.step)
+	for k in range(0, reach, 2):
+		var li := line.at(i + k)
+		var r: float = line.radius[li]
+		var corner := sqrt(grip * g * r)
+		allowed = minf(allowed, sqrt(corner * corner + 2.0 * 9.0 * k * track.step))
+	var top: float = vehicle.def.top_speed * (0.86 + 0.14 * skill)
+	allowed = minf(allowed, top)
+	var throttle := 1.0
+	var brake := 0.0
+	if speed > allowed + 1.0:
+		throttle = 0.0
+		brake = clampf((speed - allowed) / 6.0, 0.2, 1.0)
+	elif speed > allowed - 2.0:
+		throttle = 0.4
+
+	# Boost on the straights, backing off before it cooks.
+	var straight := allowed >= top - 0.5 and absf(steer) < 0.25
+	var limit := 0.55 + 0.35 * aggression
+	vehicle.boost_in = straight and vehicle.heat < limit and speed > 12.0 and vehicle.grounded
+
+	# Turned round (after a spin or a landing gone wrong): three-point turn.
+	if absf(angle) > 2.0 and speed < 8.0 and vehicle.grounded:
+		_reverse = maxf(_reverse, 0.8)
+	# Lost: far off the track for a while, give up and go back to it.
+	var off := absf(race.track.lateral(vehicle.global_position, state)) - line.width[i] * 0.5
+	_lost = _lost + delta if off > 25.0 else 0.0
+	if _lost > 3.0:
+		_lost = 0.0
+		vehicle.respawn()
+		return
+	# Stuck: against a rock or nosed into a bank. Back off, then give up and respawn.
+	if throttle > 0.5 and speed < 2.0 and not vehicle.controls_locked:
+		_stuck += delta
+	else:
+		_stuck = maxf(_stuck - delta * 2.0, 0.0)
+	if _stuck > 1.5 and _reverse <= 0.0:
+		_reverse = 1.3
+	if _stuck > 6.0:
+		_stuck = 0.0
+		vehicle.respawn()
+	if _reverse > 0.0:
+		_reverse -= delta
+		throttle = 0.0
+		brake = 1.0
+		steer = -steer
+	if not vehicle.grounded:
+		steer = 0.0   # no twisting in mid-air: land straight
+	vehicle.throttle_in = throttle
+	vehicle.brake_in = brake
+	vehicle.steer_in = steer
+	vehicle.handbrake_in = absf(angle) > 1.0 and speed > 10.0
+	# In the air, aim the nose along the flight path (vehicle does that when lean is 0).
+	vehicle.lean_in = 0.0

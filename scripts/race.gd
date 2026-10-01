@@ -1,0 +1,347 @@
+class_name Race
+extends Node3D
+
+## One race on a baked track: builds the world (sky, sun, terrain, water, scenery), puts eight
+## vehicles on the grid, counts down, keeps laps and positions, and ends with the results.
+## DR_AUTOPILOT=1 hands the player's vehicle to an AI driver (for headless test runs).
+
+signal finished(results: Array)
+
+const TRACK_DIR := "res://tracks/rustback"
+const RIVALS := [
+	["CROW", "bike", Color(0.12, 0.12, 0.13)],
+	["IRON WIDOW", "rig", Color(0.45, 0.12, 0.08)],
+	["DUSTDEVIL", "buggy", Color(0.8, 0.6, 0.2)],
+	["GASOLINE GRIN", "rig", Color(0.22, 0.3, 0.18)],
+	["SKULL & PISTON", "bike", Color(0.7, 0.68, 0.6)],
+	["SCRAP QUEEN", "buggy", Color(0.18, 0.28, 0.4)],
+	["VULTURE", "bike", Color(0.55, 0.35, 0.12)],
+]
+
+var track: Track
+var terrain: Terrain
+var vehicles: Array[Vehicle] = []
+var player: Vehicle
+var camera: ChaseCamera
+var hud: Node
+var race_time := 0.0
+var started := false
+var over := false
+
+var _state := {}      ## vehicle -> track location (see Track.locate)
+var _laps := {}       ## vehicle -> laps completed
+var _sector := {}     ## vehicle -> furthest quarter reached this lap
+var _finish := {}     ## vehicle -> finish time
+var _lap_start := {}
+var _best_lap := {}
+var _last_good := {}  ## vehicle -> last state on the ground, for respawns
+var _countdown := 4.0
+var _after_finish := 0.0
+
+
+func _ready() -> void:
+	track = Track.load_from(TRACK_DIR)
+	_build_environment()
+	terrain = Terrain.new()
+	terrain.name = "Terrain"
+	add_child(terrain)
+	terrain.load_track(TRACK_DIR, track.info)
+	_build_water()
+	var scenery := Scenery.new()
+	scenery.name = "Scenery"
+	add_child(scenery)
+	scenery.build(self)
+	_spawn_vehicles()
+	camera = ChaseCamera.new()
+	camera.name = "Camera"
+	camera.far = 6000.0
+	camera.near = 0.15
+	add_child(camera)
+	camera.set_target(player)
+	camera.current = true
+	hud = preload("res://scripts/hud.gd").new()
+	hud.name = "HUD"
+	add_child(hud)
+	hud.setup(self)
+	var ambience := preload("res://scripts/ambience.gd").new()
+	ambience.name = "Ambience"
+	add_child(ambience)
+	ambience.setup(self)
+	Music.attach_ship(player)
+	Music.set_playlist(Music.RACE)
+
+
+func _build_environment() -> void:
+	WorldEnv.build(self)
+
+
+func _build_water() -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/muddy_water.gdshader")
+	for w in terrain.water:
+		var mi := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2.ONE * w.radius * 2.0
+		plane.subdivide_width = 32
+		plane.subdivide_depth = 32
+		mi.mesh = plane
+		mi.material_override = mat
+		mi.position = w.center
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+
+
+func _spawn_vehicles() -> void:
+	var player_def := VehicleDefs.by_id(Game.vehicle_id)
+	var grid := []
+	for r in RIVALS:
+		grid.append({"name": r[0], "def": VehicleDefs.by_id(r[1]), "paint": r[2], "player": false})
+	# The player starts mid-pack, Motorstorm style.
+	grid.insert(5, {"name": "YOU", "def": player_def, "paint": player_def.paint, "player": true})
+	for slot in grid.size():
+		var g: Dictionary = grid[slot]
+		var v := Vehicle.new()
+		v.def = g.def
+		v.racer_name = g.name
+		v.paint = g.paint
+		v.is_player = g.player
+		v.name = "Vehicle%d" % slot
+		v.surface_query = terrain.surface_at
+		v.respawn_query = _respawn_for
+		add_child(v)
+		v.global_transform = track.grid_slot(slot)
+		v.controls_locked = true
+		if g.player and not Game.autopilot():
+			var d := PlayerDriver.new()
+			d.name = "Driver"
+			v.add_child(d)
+			player = v
+		else:
+			var ai := AIDriver.new()
+			ai.name = "Driver"
+			v.add_child(ai)
+			ai.setup(self, randf_range(0.9, 1.0) if not g.player else 1.0, randf_range(-4.0, 4.0))
+			if g.player:
+				player = v
+		var ea := EngineAudio.new()
+		ea.name = "EngineAudio"
+		v.add_child(ea)
+		var fx := VehicleFx.new()
+		fx.name = "Fx"
+		v.add_child(fx)
+		v.wrecked.connect(_on_wrecked.bind(v))
+		v.landed.connect(_on_landed.bind(v))
+		v.hit.connect(_on_hit.bind(v))
+		vehicles.append(v)
+		_state[v] = track.locate(v.global_position, {})
+		_laps[v] = 0
+		_sector[v] = 0
+		_last_good[v] = _state[v]
+
+
+func track_state(v: Vehicle) -> Dictionary:
+	return _state.get(v, {})
+
+
+func lap_of(v: Vehicle) -> int:
+	return _laps.get(v, 0)
+
+
+func best_lap(v: Vehicle) -> float:
+	return _best_lap.get(v, 0.0)
+
+
+func _respawn_for(v: Vehicle) -> Transform3D:
+	var st: Dictionary = _last_good.get(v, _state[v])
+	# A few metres back from where it went wrong, so it doesn't land in the same hole.
+	var back := st.duplicate()
+	back.index = int(st.index) - 4 if not st.get("branch", false) else maxi(int(st.index) - 4, 0)
+	if not back.get("branch", false):
+		back.index = track.main.at(back.index)
+	return track.respawn_transform(back, 0.0)
+
+
+func _physics_process(delta: float) -> void:
+	if _countdown > 0.0:
+		_tick_countdown(delta)
+	elif started and not over:
+		race_time += delta
+	terrain.follow(camera.global_position)
+	var n := track.main.size()
+	for v in vehicles:
+		var prev: Dictionary = _state[v]
+		var st := track.locate(v.global_position, prev)
+		_state[v] = st
+		v.frame_hint = st.main
+		if v.grounded and not v.is_wrecked and absf(track.lateral(v.global_position, st)) < track.line_of(st).width[st.index] * 0.5 + 3.0:
+			_last_good[v] = st
+		# Lap counting: quarters must be passed in order, then crossing the line counts.
+		var q := int(4.0 * st.main / n)
+		if q == _sector[v] + 1:
+			_sector[v] = q
+		if _sector[v] == 3 and q == 0 and int(prev.main) > n * 3 / 4:
+			_sector[v] = 0
+			_complete_lap(v)
+		v.progress = _laps[v] + float(st.main) / n if _sector[v] > 0 or st.main < n / 2 else _laps[v] + float(st.main) / n - 1.0
+	if Game.autopilot():
+		_autopilot_log(delta)
+	if started and player and _finish.has(player):
+		_after_finish += delta
+		if not over and (_after_finish > 25.0 or _finish.size() == vehicles.size()):
+			_end_race()
+
+
+var _log_t := 0.0
+
+
+## Headless runs: a progress line every few seconds, and quit when told to.
+func _autopilot_log(delta: float) -> void:
+	_log_t += delta
+	if _log_t >= 5.0:
+		_log_t = 0.0
+		var parts := []
+		for v in standings():
+			var st: Dictionary = _state[v]
+			parts.append("%s[%s L%d %.2f %s%dkmh%s]" % [v.racer_name.substr(0, 6), v.def.id, _laps[v], v.progress, "B" if st.get("branch", false) else "", int(absf(v.speed) * 3.6), " W" if v.is_wrecked else ""])
+		print("t=%.0f fps=%d " % [race_time, Engine.get_frames_per_second()], " ".join(parts))
+	var watch := OS.get_environment("DR_WATCH")
+	if watch != "" and started and fmod(race_time, 0.5) < delta:
+		for v in vehicles:
+			if v.racer_name.begins_with(watch):
+				var st: Dictionary = _state[v]
+				var up := v.global_basis.y
+				var lat := track.lateral(v.global_position, st)
+				var ws := []
+				for w in v.wheels:
+					ws.append("%s%.2f/%.1f" % ["c" if w.contact else "-", w.comp, w.load])
+				var q := PhysicsRayQueryParameters3D.create(v.global_position + Vector3.UP * 3.0, v.global_position + Vector3.DOWN * 6.0, 0xFFFFFFFF)
+				var hits := []
+				var excl: Array[RID] = []
+				for k in 4:
+					q.exclude = excl
+					var hh := get_world_3d().direct_space_state.intersect_ray(q)
+					if hh.is_empty():
+						break
+					hits.append("%s@%.2f" % [hh.collider.name, hh.position.y])
+					excl.append(hh.rid)
+				print("    rays: ", hits, " terrain_h=", terrain.height_at(v.global_position.x, v.global_position.z))
+				print("  %s idx=%d%s lat=%.1f spd=%.1f thr=%.1f brk=%.1f str=%.2f up=%.2f gnd=%d surf=%d slip=%.2f wheels=%s pos=%s" % [v.racer_name, st.index, "B" if st.get("branch", false) else "", lat, v.speed, v.throttle_in, v.brake_in, v.steer_in, up.y, v.wheels_on_ground, v.surface, v.slip, " ".join(ws), v.global_position.snapped(Vector3.ONE * 0.1)])
+	var quit_after := float(OS.get_environment("DR_QUIT_AFTER")) if OS.has_environment("DR_QUIT_AFTER") else 0.0
+	if quit_after > 0.0 and race_time > quit_after:
+		get_tree().quit()
+
+
+func _tick_countdown(delta: float) -> void:
+	var before := ceili(_countdown)
+	_countdown -= delta
+	var now := ceili(_countdown)
+	if now != before and now >= 1 and now <= 3:
+		Sfx.play("countdown_tick")
+		hud.flash_countdown(str(now))
+	if _countdown <= 0.0:
+		started = true
+		Sfx.play("countdown_go")
+		hud.flash_countdown("GO!")
+		for v in vehicles:
+			v.controls_locked = false
+			_lap_start[v] = 0.0
+
+
+func _complete_lap(v: Vehicle) -> void:
+	_laps[v] += 1
+	var lap_time := race_time - float(_lap_start.get(v, 0.0))
+	_lap_start[v] = race_time
+	if not _best_lap.has(v) or lap_time < _best_lap[v]:
+		_best_lap[v] = lap_time
+	if v == player:
+		Sfx.play("lap")
+		hud.lap_done(_laps[v], lap_time)
+	if _laps[v] >= track.laps and not _finish.has(v):
+		_finish[v] = race_time
+		if v == player:
+			Sfx.play("finish")
+			hud.player_finished(position_of(v))
+			# Hand the wheel to the AI for the victory lap.
+			var d := v.get_node_or_null("Driver")
+			if d is PlayerDriver:
+				d.queue_free()
+				var ai := AIDriver.new()
+				ai.name = "AutoDriver"
+				v.add_child(ai)
+				ai.setup(self, 0.85, 0.0)
+
+
+func standings() -> Array[Vehicle]:
+	var list: Array[Vehicle] = vehicles.duplicate()
+	list.sort_custom(func(a: Vehicle, b: Vehicle) -> bool:
+		var fa := _finish.has(a)
+		var fb := _finish.has(b)
+		if fa and fb:
+			return _finish[a] < _finish[b]
+		if fa != fb:
+			return fa
+		return a.progress > b.progress)
+	return list
+
+
+func position_of(v: Vehicle) -> int:
+	return standings().find(v) + 1
+
+
+func finish_time(v: Vehicle) -> float:
+	return _finish.get(v, -1.0)
+
+
+func _end_race() -> void:
+	over = true
+	var results := []
+	for v in standings():
+		results.append({"name": v.racer_name, "class": v.def["class"], "time": _finish.get(v, -1.0), "best": _best_lap.get(v, 0.0), "player": v == player})
+	Game.last_result = {"results": results, "position": position_of(player)}
+	hud.show_results(results)
+	finished.emit(results)
+
+
+func _on_wrecked(reason: String, v: Vehicle) -> void:
+	if Game.autopilot():
+		print("  WRECK %s (%s) %s at main %d" % [v.racer_name, v.def.id, reason, _state[v].main])
+	var big := reason == "overheat"
+	var explosion := preload("res://scripts/explosion.gd").new()
+	add_child(explosion)
+	explosion.global_position = v.global_position
+	explosion.burst(v, big)
+	if v == player:
+		Sfx.play("wreck" if big else "explosion", 1.0, 0.0)
+		camera.shake(1.4)
+		hud.wrecked(reason)
+	else:
+		Sfx.play_at("wreck" if big else "explosion", v.global_position, 1.0, 0.0, 40.0)
+
+
+func _on_landed(impact: float, v: Vehicle) -> void:
+	if impact < 5.0:
+		return
+	var strength := clampf(impact / 20.0, 0.2, 1.0)
+	if v == player:
+		Sfx.play("landing", 1.0, -4.0 + strength * 5.0, strength)
+		camera.shake(0.25 + strength * 0.6)
+	else:
+		Sfx.play_at("landing", v.global_position, 1.0, -4.0 + strength * 4.0, 18.0, strength)
+
+
+func _on_hit(strength: float, v: Vehicle) -> void:
+	if v == player:
+		Sfx.play("car_hit", 1.0, -2.0 + strength * 6.0, strength)
+		camera.shake(0.3 + strength * 0.8)
+		if Settings.get_value("game/rumble"):
+			Input.start_joy_vibration(0, 0.4 * strength, 0.8 * strength, 0.25)
+	else:
+		Sfx.play_at("car_hit", v.global_position, 1.0, -4.0 + strength * 6.0, 14.0, strength)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause") and not over:
+		var menu := preload("res://scripts/pause_menu.gd").new()
+		add_child(menu)
+	elif over and (event.is_action_pressed("ui_accept") or event.is_action_pressed("pause")):
+		Game.to_title()

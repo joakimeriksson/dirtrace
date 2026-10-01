@@ -1,0 +1,13 @@
+Textures from Poly Haven (https://polyhaven.com), CC0 licence.
+
+red_sand: "Red Sand" by Rohit Seervi, Poly Haven, CC0
+sandy_gravel_02: "Sandy Gravel 02" by Dario Barresi, Poly Haven, CC0
+rock_boulder_cracked: "Rock Boulder Cracked" by Dario Barresi, Dimitrios Savva, Poly Haven, CC0
+rocky_trail: "Rocky Trail" by Amal Kumar, Poly Haven, CC0
+muddy_tracks: "Muddy Tracks" by Amal Kumar, Poly Haven, CC0
+aerial_sand: "Aerial Sand" by Rob Tuytel, Poly Haven, CC0
+rusty_metal_02: "Rusty Metal 02" by Rob Tuytel, Poly Haven, CC0
+rusty_painted_metal: "Rusty Painted Metal" by Amal Kumar, Poly Haven, CC0
+rust_coarse_01: "Rust Coarse 01" by Dimitrios Savva, Rico Cilliers, Poly Haven, CC0
+metal_plate: "Metal Plate" by Rob Tuytel, Poly Haven, CC0
+rusty_corrugated_iron: "Rusty Corrugated Iron" by Charlotte Baglioni, Poly Haven, CC0

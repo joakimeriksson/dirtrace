@@ -1,0 +1,195 @@
+shader_type spatial;
+// Desert terrain. A camera-following grid displaced by two heightmaps: the 1 m map over the
+// arena and an 8 m map out to the horizon. Materials (Texture2DArray layers):
+//   0 red sand road, 1 sandy gravel ground, 2 cracked rock cliffs, 3 rocky trail,
+//   4 muddy tracks, 5 wind-blown sand.
+// The splat map says where the road, mud and rock line are; slope decides where cliffs show.
+render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+
+uniform sampler2D height_fine : filter_linear, repeat_disable;
+uniform sampler2D height_far : filter_linear, repeat_disable;
+uniform sampler2D splat : filter_linear, repeat_disable;
+uniform sampler2DArray albedo_rough : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray normals : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float fine_size = 1536.0;
+uniform float far_size = 1024.0;
+uniform float far_res = 8.0;
+uniform vec3 strata_tint : source_color = vec3(0.86, 0.6, 0.44);
+uniform float tint_strength = 0.35;
+
+varying vec3 world_pos;
+varying float fine_weight;
+
+float fine_h(vec2 p) {
+	vec2 uv = (p + vec2(fine_size * 0.5)) / fine_size;
+	return textureLod(height_fine, uv, 0.0).r;
+}
+
+float far_h(vec2 p) {
+	vec2 uv = (p / far_res + vec2(far_size * 0.5)) / far_size;
+	return textureLod(height_far, uv, 0.0).r;
+}
+
+float fine_mix(vec2 p) {
+	vec2 a = abs(p);
+	float edge = fine_size * 0.5 - 6.0;
+	return 1.0 - smoothstep(edge - 60.0, edge, max(a.x, a.y));
+}
+
+float height_at(vec2 p) {
+	float w = fine_mix(p);
+	float h = far_h(p);
+	if (w > 0.0) {
+		h = mix(h, fine_h(p), w);
+	}
+	return h;
+}
+
+void vertex() {
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float h = height_at(wp.xz);
+	VERTEX.y = h - MODEL_MATRIX[3].y;
+	world_pos = vec3(wp.x, h, wp.z);
+	fine_weight = fine_mix(wp.xz);
+}
+
+float hash12(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
+}
+
+float macro(vec2 p) {
+	return vnoise(p / 37.0) * 0.5 + vnoise(p / 113.0) * 0.35 + vnoise(p / 9.0) * 0.15;
+}
+
+// Top-down sample with a second, rotated and rescaled sample blended in by a slow noise,
+// so the 4-6 m textures don't read as a grid from the air.
+vec4 sample_alb(vec2 p, float scale, float layer, float m) {
+	vec4 a = texture(albedo_rough, vec3(p / scale, layer));
+	vec2 q = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p / (scale * 1.7) + 0.37;
+	vec4 b = texture(albedo_rough, vec3(q, layer));
+	return mix(a, b, smoothstep(0.35, 0.65, m));
+}
+
+vec3 sample_nrm(vec2 p, float scale, float layer, float m) {
+	vec3 a = texture(normals, vec3(p / scale, layer)).xyz * 2.0 - 1.0;
+	vec2 q = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p / (scale * 1.7) + 0.37;
+	vec3 b = texture(normals, vec3(q, layer)).xyz * 2.0 - 1.0;
+	// The second sample is rotated: rotate its tangent-space xy back.
+	b.xy = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * b.xy;
+	return normalize(mix(a, b, smoothstep(0.35, 0.65, m)));
+}
+
+// Tangent-space normal for a top-down projection -> world (x right, z down the texture).
+vec3 ts_to_world_top(vec3 t, vec3 n) {
+	// Texture u runs along +x and v along +z, so the map's +y (OpenGL, up the image) is -z.
+	vec3 tt = normalize(vec3(1.0, 0.0, 0.0) - n * n.x);
+	vec3 bb = normalize(cross(n, tt));
+	return normalize(tt * t.x + bb * t.y + n * t.z);
+}
+
+void fragment() {
+	vec2 p = world_pos.xz;
+	// Surface normal from the heightmap, sampled at a spacing that suits the distance.
+	float dist = length(world_pos - CAMERA_POSITION_WORLD);
+	float e = fine_weight > 0.5 ? 1.0 : far_res;
+	float hl = height_at(p - vec2(e, 0.0));
+	float hr = height_at(p + vec2(e, 0.0));
+	float hd = height_at(p - vec2(0.0, e));
+	float hu = height_at(p + vec2(0.0, e));
+	vec3 n = normalize(vec3(hl - hr, 2.0 * e, hd - hu));
+
+	vec2 suv = (p + vec2(fine_size * 0.5)) / fine_size;
+	vec4 sp = fine_weight > 0.0 ? texture(splat, suv) * fine_weight : vec4(0.0, 0.0, 0.5, 0.0);
+	float road = sp.r;
+	float mud = sp.g;
+	float across = sp.b;
+	float rocky = sp.a;
+	float m = macro(p);
+	float slope = 1.0 - n.y;
+	float cliff = smoothstep(0.22, 0.42, slope + (m - 0.5) * 0.12) * (1.0 - road);
+
+	// Ground: sandy gravel, drifting to fine wind-blown sand in hollows and on flats.
+	vec4 ground = sample_alb(p, 6.0, 1.0, m);
+	vec3 ground_n = sample_nrm(p, 6.0, 1.0, m);
+	float sandy = smoothstep(0.45, 0.75, vnoise(p / 61.0) * 0.7 + (1.0 - slope * 4.0) * 0.3);
+	vec4 sand = sample_alb(p, 9.0, 5.0, m);
+	vec3 sand_n = sample_nrm(p, 9.0, 5.0, m);
+	vec4 col = mix(ground, sand, sandy * 0.7);
+	vec3 tn = normalize(mix(ground_n, sand_n, sandy * 0.7));
+
+	// Road: red dusty dirt with tyre tracks; ruts darker and smoother where the wheels run.
+	if (road > 0.001) {
+		vec2 rp = p;
+		vec4 r = sample_alb(rp, 4.5, 0.0, m);
+		vec3 rn = sample_nrm(rp, 4.5, 0.0, m);
+		float lat = abs(across * 2.0 - 1.0);
+		float rut = exp(-pow((lat - 0.35) / 0.07, 2.0)) + 0.6 * exp(-pow((lat - 0.12) / 0.05, 2.0));
+		r.rgb *= 1.0 - 0.18 * rut * (0.6 + 0.4 * vnoise(p * 0.7));
+		r.a = mix(r.a, r.a * 0.75, rut);
+		if (rocky > 0.01) {
+			vec4 rk = sample_alb(rp, 5.0, 3.0, m);
+			vec3 rkn = sample_nrm(rp, 5.0, 3.0, m);
+			r = mix(r, rk, rocky);
+			rn = normalize(mix(rn, rkn, rocky));
+		}
+		// Height-blended edge: gravel pokes through the road edge instead of a soft fade.
+		float hb = clamp((road - 0.5) * 3.0 + (ground.r - 0.45) * 1.2 + 0.5, 0.0, 1.0);
+		col = mix(col, r, hb);
+		tn = normalize(mix(tn, rn, hb));
+	}
+	if (mud > 0.001) {
+		vec4 md = sample_alb(p, 4.0, 4.0, m);
+		vec3 mdn = sample_nrm(p, 4.0, 4.0, m);
+		float mb = smoothstep(0.25, 0.6, mud + (md.r - 0.3) * 0.5);
+		col = mix(col, md, mb);
+		col.a = mix(col.a, 0.25, mb * 0.8);   // wet: shinier
+		tn = normalize(mix(tn, mdn, mb));
+	}
+	vec3 wn = ts_to_world_top(tn, n);
+
+	// Cliffs: triplanar rock, with horizontal strata tinting the bands.
+	if (cliff > 0.001) {
+		vec3 bw = pow(abs(n), vec3(4.0));
+		bw /= (bw.x + bw.y + bw.z);
+		float s = 14.0;
+		vec4 cx = texture(albedo_rough, vec3(world_pos.zy / s, 2.0));
+		vec4 cy = texture(albedo_rough, vec3(world_pos.xz / s, 2.0));
+		vec4 cz = texture(albedo_rough, vec3(world_pos.xy / s, 2.0));
+		vec4 c = cx * bw.x + cy * bw.y + cz * bw.z;
+		vec3 nx = texture(normals, vec3(world_pos.zy / s, 2.0)).xyz * 2.0 - 1.0;
+		vec3 ny = texture(normals, vec3(world_pos.xz / s, 2.0)).xyz * 2.0 - 1.0;
+		vec3 nz = texture(normals, vec3(world_pos.xy / s, 2.0)).xyz * 2.0 - 1.0;
+		// Whiteout-style triplanar normal: swizzle each projection back to world space.
+		vec3 wx = vec3(0.0, nx.y, nx.x) * sign(n.x);
+		vec3 wy = vec3(ny.x, 0.0, ny.y) * sign(n.y);
+		vec3 wz = vec3(nz.x, nz.y, 0.0) * sign(n.z);
+		vec3 cn = normalize(n + (wx * bw.x + wy * bw.y + wz * bw.z) * 0.8);
+		float band = sin(world_pos.y * 0.9 + vnoise(p / 23.0) * 4.0) * 0.5 + 0.5;
+		float band2 = sin(world_pos.y * 0.23 + 1.3) * 0.5 + 0.5;
+		c.rgb *= mix(vec3(1.0), strata_tint * 1.25, band * 0.35 + band2 * 0.25);
+		col = mix(col, c, cliff);
+		wn = normalize(mix(wn, cn, cliff));
+	}
+
+	// Macro tint so distant ground isn't a uniform wash.
+	col.rgb *= mix(vec3(0.82, 0.78, 0.74), vec3(1.08, 1.0, 0.92), m);
+	col.rgb = mix(col.rgb, col.rgb * strata_tint * 1.3, tint_strength * (1.0 - road) * 0.5);
+	// Far away, ease off the high-frequency detail (it aliases) toward the macro colour.
+	float far_fade = smoothstep(400.0, 1600.0, dist);
+	col.rgb = mix(col.rgb, vec3(0.62, 0.45, 0.33) * (0.8 + 0.4 * m), far_fade * 0.6);
+	wn = normalize(mix(wn, n, far_fade));
+
+	ALBEDO = col.rgb;
+	ROUGHNESS = clamp(col.a * 0.9 + 0.1, 0.0, 1.0);
+	SPECULAR = 0.3;
+	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
+}

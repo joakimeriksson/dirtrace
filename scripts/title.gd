@@ -1,0 +1,202 @@
+extends Node3D
+
+## Title and garage in one place: the desert at the start line, a slow camera, the logo.
+## Press start for the garage: pick a vehicle (left/right), see its class and stats, go.
+
+const STENCIL := preload("res://assets/fonts/BlackOpsOne-Regular.ttf")
+const BONE := Color(0.95, 0.88, 0.74)
+const RUST := Color(0.86, 0.42, 0.14)
+const INK := Color(0.08, 0.06, 0.05, 0.85)
+
+var track: Track
+var terrain: Terrain
+var camera: Camera3D
+var _garage := false
+var _index := 0
+var _display: Vehicle
+var _t := 0.0
+var _ui: Control
+var _logo: Label
+var _tag: Label
+var _press: Label
+var _name: Label
+var _class: Label
+var _blurb: Label
+var _stats: Control
+var _spot: Transform3D
+
+
+func _ready() -> void:
+	track = Track.load_from(Race.TRACK_DIR)
+	WorldEnv.build(self)
+	terrain = Terrain.new()
+	add_child(terrain)
+	terrain.load_track(Race.TRACK_DIR, track.info)
+	var scenery := Scenery.new()
+	add_child(scenery)
+	_build_scenery(scenery)
+	camera = Camera3D.new()
+	camera.far = 6000.0
+	camera.fov = 60.0
+	add_child(camera)
+	camera.current = true
+	_spot = track.main.frame(track.main.at(-30))
+	for i in VehicleDefs.ALL.size():
+		if VehicleDefs.ALL[i].id == Game.vehicle_id:
+			_index = i
+	_build_ui()
+	_show_vehicle()
+	Music.set_playlist(Music.INTRO)
+	if Game.autopilot():
+		Game.start_race.call_deferred(Game.vehicle_id)
+
+
+func _build_scenery(scenery: Scenery) -> void:
+	# Scenery wants a race for the track and terrain; a stand-in object does.
+	var stand_in := RaceStandIn.new()
+	stand_in.track = track
+	stand_in.terrain = terrain
+	scenery.build(stand_in)
+
+
+class RaceStandIn:
+	var track: Track
+	var terrain: Terrain
+
+
+func _label(parent: Node, size: int, color: Color, stencil := true) -> Label:
+	var l := Label.new()
+	if stencil:
+		l.add_theme_font_override("font", STENCIL)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", INK)
+	l.add_theme_constant_override("outline_size", maxi(4, size / 10))
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	l.add_theme_constant_override("shadow_offset_x", 4)
+	l.add_theme_constant_override("shadow_offset_y", 5)
+	parent.add_child(l)
+	return l
+
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	_ui = Control.new()
+	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(_ui)
+	_logo = _label(_ui, 220, RUST)
+	_logo.text = Game.TITLE
+	_logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	preload("res://scripts/hud.gd").pin(_logo, Vector2(0.5, 0), Vector2(-800, 90), Vector2(1600, 260))
+	var tag := _label(_ui, 34, BONE, false)
+	_tag = tag
+	tag.text = "MAD MACHINES  ·  DIRTY MOUNTAINS  ·  NO RULES"
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	preload("res://scripts/hud.gd").pin(tag, Vector2(0.5, 0), Vector2(-800, 330), Vector2(1600, 50))
+	_press = _label(_ui, 44, BONE)
+	_press.text = "PRESS ENTER / ✕"
+	_press.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	preload("res://scripts/hud.gd").pin(_press, Vector2(0.5, 1), Vector2(-700, -160), Vector2(1400, 60))
+
+	_name = _label(_ui, 110, BONE)
+	_name.position = Vector2(90, 120)
+	_class = _label(_ui, 40, RUST)
+	_class.position = Vector2(96, 250)
+	_blurb = _label(_ui, 28, BONE, false)
+	_blurb.position = Vector2(96, 310)
+	_blurb.size = Vector2(620, 120)
+	_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_stats = Control.new()
+	_stats.position = Vector2(96, 450)
+	_stats.size = Vector2(560, 220)
+	_stats.draw.connect(_draw_stats)
+	_ui.add_child(_stats)
+	_set_garage(false)
+
+
+func _set_garage(on: bool) -> void:
+	_garage = on
+	_logo.visible = not on
+	_name.visible = on
+	_class.visible = on
+	_blurb.visible = on
+	_stats.visible = on
+	_press.text = "◀ ▶ CHOOSE   ·   ENTER / ✕ RACE   ·   ESC BACK" if on else "PRESS ENTER / ✕"
+	_tag.visible = not on
+
+
+func _show_vehicle() -> void:
+	if _display:
+		_display.queue_free()
+	var d: Dictionary = VehicleDefs.ALL[_index]
+	_display = Vehicle.new()
+	_display.def = d
+	_display.paint = d.paint
+	_display.freeze = true
+	add_child(_display)
+	_display.set_physics_process(false)
+	var h := terrain.height_at(_spot.origin.x, _spot.origin.z)
+	_display.global_position = Vector3(_spot.origin.x, h, _spot.origin.z) + _spot.basis.x * 0.0
+	# Sit it on the ground at rest height.
+	var cs := Vehicle._static_comp_for(d)
+	_display.global_position.y = h + d.rest - cs + d.wheel_radius
+	_name.text = d.name
+	_class.text = d["class"].to_upper()
+	_blurb.text = d.blurb
+	_stats.queue_redraw()
+
+
+func _draw_stats() -> void:
+	var d: Dictionary = VehicleDefs.ALL[_index]
+	var rows := [
+		["TOP SPEED", d.top_speed / 50.0],
+		["ACCELERATION", clampf(d.drive_force / d.mass / 16.0, 0.0, 1.0)],
+		["GRIP", d.grip / 1.4],
+		["TOUGHNESS", d.crash_dv / 34.0],
+		["AIR CONTROL", d.air_control / 2.8],
+	]
+	var y := 0.0
+	for r in rows:
+		_stats.draw_string(STENCIL, Vector2(0, y + 26), r[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, BONE)
+		var bar_x := 230.0
+		_stats.draw_rect(Rect2(bar_x, y + 6, 300, 22), Color(0, 0, 0, 0.5))
+		_stats.draw_rect(Rect2(bar_x, y + 6, 300 * clampf(r[1], 0.05, 1.0), 22), RUST)
+		y += 40.0
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	terrain.follow(camera.global_position)
+	_press.modulate.a = 0.55 + 0.45 * sin(_t * 3.0)
+	var center := _display.global_position if _display else _spot.origin
+	if _garage:
+		# Turntable: orbit close round the vehicle.
+		var a := _t * 0.35
+		var dist: float = 6.5 + _display.def.box.z * 0.6 if _display else 8.0
+		var p := center + Vector3(cos(a) * dist, 2.2, sin(a) * dist)
+		camera.global_position = camera.global_position.lerp(p, minf(delta * 3.0, 1.0))
+		camera.look_at(center + Vector3.UP * 0.6, Vector3.UP)
+	else:
+		# Slow crane shot over the start straight.
+		var a := _t * 0.06
+		var p := center + Vector3(cos(a) * 40.0, 14.0 + 4.0 * sin(_t * 0.2), sin(a) * 40.0)
+		camera.global_position = p
+		camera.look_at(center + Vector3.UP * 3.0, Vector3.UP)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _garage:
+		if event.is_action_pressed("ui_accept"):
+			_set_garage(true)
+		return
+	if event.is_action_pressed("ui_left") or event.is_action_pressed("steer_left"):
+		_index = posmod(_index - 1, VehicleDefs.ALL.size())
+		_show_vehicle()
+	elif event.is_action_pressed("ui_right") or event.is_action_pressed("steer_right"):
+		_index = posmod(_index + 1, VehicleDefs.ALL.size())
+		_show_vehicle()
+	elif event.is_action_pressed("ui_accept"):
+		Game.start_race(VehicleDefs.ALL[_index].id)
+	elif event.is_action_pressed("ui_cancel"):
+		_set_garage(false)

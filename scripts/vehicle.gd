@@ -1,0 +1,666 @@
+class_name Vehicle
+extends RigidBody3D
+
+## A wheeled racer: a rigid body on raycast suspension, one ray per wheel. Each wheel pushes
+## the body up with a spring and damper and grips the ground with a friction circle: drive,
+## brake and cornering forces share what the surface can give, and anything beyond that
+## spins or slides the wheel. Bikes are the same with two wheels and a lean controller.
+##
+## Driven through `throttle_in`, `brake_in`, `steer_in` (+1 right), `handbrake_in`,
+## `boost_in` and `lean_in` (+1 nose down) by a PlayerDriver or AIDriver child.
+
+signal wrecked(reason: String)
+signal respawned
+signal landed(impact: float)
+signal hit(strength: float)
+signal overheat_warning
+
+enum Surface { DIRT, GRAVEL, SAND, MUD, ROCK, WATER }
+const SURFACE_NAMES := ["dirt", "gravel", "sand", "mud", "rock", "water"]
+const SURFACE_GRIP := [1.0, 0.86, 0.78, 0.66, 1.08, 0.6]
+## Rolling drag per surface, as a fraction of the wheel's speed per second.
+const SURFACE_DRAG := [0.0, 0.03, 0.10, 0.22, 0.0, 0.35]
+
+const BOOST_TIME := 4.0        ## seconds of boost from cold to bang
+const COOL_RATE := 0.16        ## heat lost per second off the boost
+const WET_COOL_RATE := 0.6     ## ...when the engine is splashed through mud or water
+const RESPAWN_DELAY := 2.4
+const RAY_HEADROOM := 0.8
+
+@export var def: Dictionary = VehicleDefs.BUGGY
+var is_player := false
+var racer_name := "Racer"
+var paint := Color.WHITE
+
+# Driver inputs.
+var throttle_in := 0.0
+var brake_in := 0.0
+var steer_in := 0.0
+var handbrake_in := false
+var boost_in := false
+var lean_in := 0.0
+var controls_locked := true    ## held on the grid until the countdown ends
+
+# State, read by the camera, HUD, audio and effects.
+var speed := 0.0               ## forward speed, m/s, negative reversing
+var max_speed := 45.0
+var rpm := 0.0                 ## 0..1 between idle and redline
+var gear := 1
+var grounded := false
+var wheels_on_ground := 0
+var airtime := 0.0
+var heat := 0.0                ## boost heat 0..1, 1 = engine blows
+var boosting := false
+var damage := 0.0              ## 0..1, cosmetic and sound
+var is_wrecked := false
+var surface := Surface.DIRT    ## under most of the wheels
+var slip := 0.0                ## 0..1 across the wheels: wheelspin plus sliding
+var dirt := 0.0                ## 0..1 dust and mud caked on the body
+var mud := 0.0                 ## 0..1 of that which is wet mud
+var frame_hint := 0            ## nearest track frame, kept by the race
+var progress := 0.0            ## laps done + fraction, kept by the race
+var wheels: Array = []         ## per-wheel state, see _make_wheel
+
+## func(world_pos: Vector3) -> int, a Surface. Set by the race; dirt everywhere without it.
+var surface_query: Callable
+## func(vehicle) -> Transform3D, where to put a wrecked vehicle back. Set by the race.
+var respawn_query: Callable
+
+var _visual: Node3D
+var _steer := 0.0
+var _prev_vel := Vector3.ZERO
+var _flip_time := 0.0
+var _wreck_time := 0.0
+var _hit_quiet := 0.0
+var _warned := false
+var _static_comp := 0.0
+var _gravity := 14.0
+var _dirt_meshes: Array[GeometryInstance3D] = []
+
+
+func _ready() -> void:
+	_gravity = ProjectSettings.get_setting("physics/3d/default_gravity", 14.0)
+	mass = def.mass
+	max_speed = def.top_speed
+	can_sleep = false
+	collision_layer = 2
+	collision_mask = 1 | 2
+	contact_monitor = true
+	max_contacts_reported = 4
+	# Our own drag below; the project's default damping would cap top speed far too early.
+	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	linear_damp = 0.0
+	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	angular_damp = 0.6
+	var mat := PhysicsMaterial.new()
+	mat.friction = 0.35
+	mat.bounce = 0.05
+	physics_material_override = mat
+	continuous_cd = true
+	_static_comp = mass * _gravity / (def.wheels.size() * def.spring)
+	_build_visual()
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = Vector3(0.0, _mount_height() + def.com_y, 0.0)
+	body_entered.connect(_on_body_entered)
+
+
+## Model if there is one, else a grey-box; then the wheels and the chassis collider from it.
+func _build_visual() -> void:
+	var path: String = def.get("model", "")
+	if path != "" and ResourceLoader.exists(path):
+		_visual = (load(path) as PackedScene).instantiate()
+		VehicleMaterials.apply(_visual, paint)
+	else:
+		_visual = _greybox()
+	_visual.name = "Visual"
+	add_child(_visual)
+	for spec in def.wheels:
+		var node := _visual.find_child(spec.name, true, false) as Node3D
+		var center: Vector3
+		if node:
+			center = _visual.transform * _local_to_visual(node, Vector3.ZERO)
+		else:
+			center = spec.pos - Vector3.UP * (def.rest - _static_comp)
+		wheels.append(_make_wheel(spec, node, center))
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	var body_aabb := _body_aabb()
+	if body_aabb.size != Vector3.ZERO:
+		# Shrunk a little: spikes and mirrors shouldn't snag, and the wheels do the ground contact.
+		box.size = body_aabb.size * Vector3(0.88, 0.7, 0.92)
+		shape.position = body_aabb.get_center() + Vector3(0.0, body_aabb.size.y * 0.08, 0.0)
+	else:
+		box.size = def.box
+		shape.position = Vector3(0.0, def.box_y, 0.0)
+	shape.shape = box
+	add_child(shape)
+	_collect_dirt_meshes(_visual)
+
+
+func _local_to_visual(node: Node3D, p: Vector3) -> Vector3:
+	var t := Transform3D.IDENTITY
+	var n: Node = node
+	while n and n != _visual:
+		if n is Node3D:
+			t = (n as Node3D).transform * t
+		n = n.get_parent()
+	return t * p
+
+
+## Bounds of everything in the model that isn't a wheel, in the body's frame.
+func _body_aabb() -> AABB:
+	var out := AABB()
+	var first := true
+	for mi in _visual.find_children("*", "MeshInstance3D", true, false):
+		var skip := false
+		var n: Node = mi
+		while n and n != _visual:
+			if String(n.name).begins_with("wheel") or String(n.name).begins_with("rider") or String(n.name).begins_with("fx_"):
+				skip = true
+			n = n.get_parent()
+		if skip:
+			continue
+		var m := mi as MeshInstance3D
+		if m.mesh == null or m.mesh.get_aabb().size == Vector3.ZERO:
+			continue
+		var t := _visual.transform * _xform_to_visual(m)
+		var box := t * m.mesh.get_aabb()
+		out = box if first else out.merge(box)
+		first = false
+	return out
+
+
+func _xform_to_visual(node: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var n: Node = node
+	while n and n != _visual:
+		if n is Node3D:
+			t = (n as Node3D).transform * t
+		n = n.get_parent()
+	return t
+
+
+func _make_wheel(spec: Dictionary, node: Node3D, center: Vector3) -> Dictionary:
+	var radius: float = def.wheel_radius
+	if node:
+		var mi := node if node is MeshInstance3D else node.find_child("*", true, false) as MeshInstance3D
+		if mi is MeshInstance3D and (mi as MeshInstance3D).mesh:
+			var size := (mi as MeshInstance3D).mesh.get_aabb().size
+			if maxf(size.y, size.z) > 0.1:
+				radius = maxf(size.y, size.z) * 0.5 * node.scale.y
+	var q := PhysicsRayQueryParameters3D.new()
+	q.collision_mask = 1
+	q.exclude = [get_rid()]
+	return {
+		"name": spec.name,
+		"node": node,
+		"base": node.transform if node else Transform3D.IDENTITY,
+		"mount": center + Vector3.UP * (def.rest - _static_comp),
+		"radius": radius,
+		"steer": spec.steer,
+		"drive": spec.drive,
+		"query": q,
+		"contact": false,
+		"point": Vector3.ZERO,
+		"normal": Vector3.UP,
+		"length": def.rest,
+		"comp": 0.0,
+		"load": 0.0,
+		"slip": 0.0,
+		"surface": Surface.DIRT,
+		"spin": 0.0,
+		"spin_speed": 0.0,
+	}
+
+
+func _mount_height() -> float:
+	var y := 0.0
+	for w in wheels:
+		y += w.mount.y
+	return y / maxf(wheels.size(), 1)
+
+
+func _physics_process(delta: float) -> void:
+	var b := global_transform.basis
+	var up := b.y
+	var fwd := -b.z
+	var vel := linear_velocity
+	speed = vel.dot(fwd)
+	_check_crash(vel, delta)
+	_prev_vel = vel
+	if is_wrecked:
+		_wreck_time -= delta
+		_suspension(delta, 0.0, 0.0, false)
+		if _wreck_time <= 0.0:
+			respawn()
+		return
+
+	var throttle := 0.0 if controls_locked else throttle_in
+	var brake := 1.0 if controls_locked else brake_in
+	var steer := 0.0 if controls_locked else steer_in
+	var speed_ratio := clampf(absf(speed) / def.top_speed, 0.0, 1.0)
+	var steer_limit := lerpf(def.steer_max, def.steer_fast, sqrt(speed_ratio))
+	_steer = move_toward(_steer, steer * steer_limit, delta * (1.6 if def.get("bike", false) else 3.0))
+
+	_update_boost(delta, throttle)
+	var top: float = def.top_speed * (1.22 if boosting else 1.0)
+	max_speed = def.top_speed
+	var reversing := brake > 0.1 and speed < 2.0 and throttle < 0.1 and not controls_locked
+	var drive := 0.0
+	if reversing:
+		drive = -brake * def.drive_force * 0.45 * clampf(1.0 - absf(speed) / 12.0, 0.0, 1.0)
+		brake = 0.0
+	elif throttle > 0.0:
+		var over := clampf(maxf(speed, 0.0) / top, 0.0, 1.0)
+		drive = throttle * def.drive_force * (1.0 - over * over)
+		if boosting:
+			drive += def.drive_force * 0.7 * (1.0 - over)
+	_update_engine(throttle, drive, delta)
+	_suspension(delta, drive, brake, handbrake_in and not controls_locked)
+
+	apply_central_force(-linear_velocity * linear_velocity.length() * mass * 0.0003)
+	if grounded:
+		# A touch of downforce keeps fast vehicles planted over crests.
+		apply_central_force(-up * mass * 0.0035 * speed * speed)
+	else:
+		_air_control(delta, b, steer)
+	if def.get("bike", false):
+		_bike_balance(delta, b, steer)
+	else:
+		_self_right(delta, b)
+	_track_flip(delta, up)
+	_accumulate_dirt(delta, speed_ratio)
+
+
+## The four (or two) struts: spring, damper, and the tyre's friction circle.
+func _suspension(delta: float, drive: float, brake: float, handbrake: bool) -> void:
+	var b := global_transform.basis
+	var up := b.y
+	var fwd := -b.z
+	var space := get_world_3d().direct_space_state
+	var n_wheels := wheels.size()
+	var n_driven := 0
+	for w in wheels:
+		if w.drive:
+			n_driven += 1
+	var m_share := mass / n_wheels
+	var was_grounded := grounded
+	wheels_on_ground = 0
+	var slip_sum := 0.0
+	var surf_count := [0, 0, 0, 0, 0, 0]
+	for w in wheels:
+		var mount: Vector3 = global_transform * w.mount
+		var reach: float = def.rest + w.radius
+		# Cast from well inside the body: after a hard landing the strut top can end up
+		# below the ground surface, and a ray starting inside the ground sees nothing.
+		var q: PhysicsRayQueryParameters3D = w.query
+		q.from = mount + up * RAY_HEADROOM
+		q.to = mount - up * reach
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			w.contact = false
+			w.load = 0.0
+			w.slip = 0.0
+			w.length = move_toward(w.length, def.rest, delta * 3.0)
+			w.comp = def.rest - w.length
+			w.spin_speed *= exp(-0.8 * delta)
+			continue
+		var point: Vector3 = hit.position
+		var normal: Vector3 = hit.normal
+		var length := maxf((mount + up * RAY_HEADROOM).distance_to(point) - RAY_HEADROOM - w.radius, -RAY_HEADROOM)
+		var comp: float = def.rest - length
+		# Compression rate from the body's own motion at the strut, not from frame-to-frame
+		# differences: no damper spike on the frame a wheel first touches down.
+		var v_mount := linear_velocity + angular_velocity.cross(mount - global_position)
+		var comp_vel := -v_mount.dot(up)
+		w.comp = comp
+		w.length = length
+		var damping: float = def.damper * (1.0 if comp_vel > 0.0 else 1.6)   # stiffer rebound: no pogo
+		var spring: float = def.spring * comp + damping * comp_vel
+		if comp > def.rest * 0.85:
+			spring += def.spring * 8.0 * (comp - def.rest * 0.85)   # bump stop
+		spring = clampf(spring, 0.0, mass * _gravity * 14.0 / n_wheels)
+		var surf := _surface_at(point)
+		surf_count[surf] += 1
+		w.surface = surf
+		w.contact = true
+		w.point = point
+		w.normal = normal
+		wheels_on_ground += 1
+
+		var r := point - global_position
+		var v_pt := linear_velocity + angular_velocity.cross(r)
+		var wf := fwd
+		if w.steer:
+			wf = fwd.rotated(up, -_steer)
+		wf = (wf - normal * wf.dot(normal)).normalized()
+		var ws := wf.cross(normal)
+		var v_long := v_pt.dot(wf)
+		var v_lat := v_pt.dot(ws)
+		var mu: float = def.grip * SURFACE_GRIP[surf]
+		var load := minf(spring, mass * _gravity * 2.0 / n_wheels)
+		w.load = load / (mass * _gravity / n_wheels)
+
+		var lat_grip := 1.0
+		var f_long := 0.0
+		if w.drive and n_driven > 0:
+			# Traction control: a little wheelspin for show, not enough to lose the back end.
+			var tc: float = mu * load * (1.15 if not boosting else 1.35)
+			f_long += clampf(drive / n_driven, -tc, tc)
+		if brake > 0.0:
+			f_long -= signf(v_long) * minf(brake * def.brake_force / n_wheels, absf(v_long) * m_share / delta)
+		if handbrake and not w.steer:
+			f_long -= signf(v_long) * minf(mu * load * 0.7, absf(v_long) * m_share / delta)
+			lat_grip = 0.35
+		f_long -= v_long * m_share * SURFACE_DRAG[surf]
+		var f_lat: float = -v_lat * m_share * def.lateral_stiffness * lat_grip
+		var limit := mu * load * (lat_grip if handbrake and not w.steer else 1.0)
+		var total := Vector2(f_long, f_lat)
+		var wslip := 0.0
+		if total.length() > limit:
+			wslip = clampf((total.length() / maxf(limit, 1.0) - 1.0) * 1.5, 0.0, 1.0)
+			# Past the limit the tyre slides: a little less than peak grip.
+			total = total.normalized() * limit * (1.0 - 0.15 * wslip)
+		wslip = maxf(wslip, clampf((absf(v_lat) - 2.0) / 8.0, 0.0, 1.0))
+		w.slip = wslip
+		slip_sum += wslip
+		# Wheel spin for the visuals: rolling speed plus wheelspin under power.
+		var spin_target: float = v_long / w.radius
+		if w.drive and wslip > 0.2 and drive > 0.0:
+			spin_target += wslip * 25.0
+		w.spin_speed = spin_target
+		# Tyre forces act up at the hub rather than at the contact patch: arcade stability,
+		# fewer barrel rolls from a hard turn.
+		var at: Vector3 = point + up * (w.radius + length * 0.5) - global_position
+		apply_force(normal * spring, point - global_position)
+		apply_force(wf * total.x + ws * total.y, at)
+
+	grounded = wheels_on_ground > 0
+	slip = slip_sum / n_wheels
+	var best := 0
+	for i in surf_count.size():
+		if surf_count[i] > surf_count[best]:
+			best = i
+	if grounded:
+		surface = best
+	if grounded and not was_grounded and airtime > 0.25:
+		landed.emit(maxf(-_prev_vel.y, 0.0))
+	airtime = 0.0 if grounded else airtime + delta
+
+
+func _surface_at(p: Vector3) -> int:
+	if surface_query.is_valid():
+		return surface_query.call(p)
+	return Surface.DIRT
+
+
+func _update_boost(delta: float, throttle: float) -> void:
+	var was := boosting
+	boosting = boost_in and throttle > 0.05 and not controls_locked
+	if boosting:
+		heat += delta / BOOST_TIME
+		if heat > 0.8 and not _warned:
+			_warned = true
+			overheat_warning.emit()
+		if heat >= 1.0:
+			wreck("overheat")
+			return
+	else:
+		var wet := surface == Surface.WATER or surface == Surface.MUD
+		heat = maxf(heat - delta * (WET_COOL_RATE if wet and grounded else COOL_RATE), 0.0)
+		if heat < 0.7:
+			_warned = false
+	if boosting and not was:
+		if is_player:
+			Sfx.play("boost", 1.0, -2.0)
+		else:
+			Sfx.play_at("boost", global_position, 1.0, 0.0, 15.0)
+
+
+## Gearbox for the engine sound: revs climb through each gear and drop on the shift.
+func _update_engine(throttle: float, drive: float, delta: float) -> void:
+	var n: int = def.gears
+	var s := clampf(absf(speed) / (def.top_speed * 1.05), 0.0, 1.0)
+	var target_rpm: float
+	if not grounded or slip > 0.5:
+		# In the air or spinning up: the engine is free to rev.
+		target_rpm = 0.25 + 0.75 * throttle
+	else:
+		var g := clampi(int(s * n) + 1, 1, n)
+		gear = g
+		var in_gear := s * n - (g - 1)
+		target_rpm = 0.3 + 0.7 * in_gear if g > 1 else 0.2 + 0.8 * in_gear
+		target_rpm = maxf(target_rpm, 0.15 + 0.2 * throttle)
+	rpm = lerpf(rpm, target_rpm, clampf(delta * (14.0 if target_rpm > rpm else 8.0), 0.0, 1.0))
+
+
+func _air_control(delta: float, b: Basis, steer: float) -> void:
+	var k: float = def.air_control
+	var lean := lean_in
+	if lean == 0.0:
+		# Keyboard players get pitch on throttle/brake while airborne.
+		lean = (throttle_in - brake_in) * 0.6 if is_player else 0.0
+	angular_velocity += (b.x * -lean * 2.2 + b.y * -steer * 0.7) * k * delta
+	if absf(lean) < 0.1:
+		# Hands off: the nose drifts toward the direction of flight, so a jump lands on the
+		# wheels unless the driver deliberately pitches it.
+		var dir := linear_velocity.normalized()
+		var pitch_err := (-b.z).cross(dir).dot(b.x)
+		angular_velocity += b.x * (pitch_err * 4.0 - angular_velocity.dot(b.x) * 1.2) * delta
+	if not def.get("bike", false):
+		# Gentle roll levelling so a car doesn't land on its roof from a sideways kick.
+		var roll_err := b.y.cross(Vector3.UP).dot(-b.z)
+		angular_velocity += -b.z * roll_err * 2.5 * delta
+
+
+## Cars: a light hand that keeps the body square to the ground it's on.
+func _self_right(delta: float, b: Basis) -> void:
+	if not grounded:
+		return
+	var n := Vector3.ZERO
+	for w in wheels:
+		if w.contact:
+			n += w.normal
+	n = n.normalized()
+	var err := b.y.cross(n)
+	angular_velocity += err * 3.0 * delta
+
+
+## Bikes stay up by leaning into the turn: the target lean comes from how hard the bike is
+## actually turning, plus some of the steering input so it feels immediate.
+func _bike_balance(delta: float, b: Basis, steer: float) -> void:
+	var fwd := -b.z
+	var ground_up := Vector3.UP
+	if grounded:
+		ground_up = Vector3.ZERO
+		for w in wheels:
+			if w.contact:
+				ground_up += w.normal
+		ground_up = ground_up.normalized()
+	var lean := 0.0
+	if grounded:
+		var yaw_rate := angular_velocity.dot(b.y)
+		lean = atan(-speed * yaw_rate / _gravity) * 0.8 + steer * 0.25 * clampf(absf(speed) / 10.0, 0.0, 1.0)
+		lean = clampf(lean, -def.lean_max, def.lean_max)
+	var desired := ground_up.rotated(fwd, lean)
+	var err := b.y.cross(desired).dot(fwd)
+	var roll_rate := angular_velocity.dot(fwd)
+	var kp := 60.0 if grounded else 25.0
+	var kd := 10.0 if grounded else 6.0
+	angular_velocity += fwd * (err * kp - roll_rate * kd) * delta
+	if grounded:
+		# Keep both wheels down under power: no accidental wheelies on every throttle stab.
+		var pitch_err := b.y.cross(ground_up).dot(b.x)
+		angular_velocity += b.x * (pitch_err * 30.0 - angular_velocity.dot(b.x) * 4.0) * delta
+		# Steering a bike at speed mostly comes from the lean; help the yaw along.
+		angular_velocity += b.y * -steer * 1.2 * clampf(absf(speed) / 20.0, 0.2, 1.0) * delta
+
+
+func _track_flip(delta: float, up: Vector3) -> void:
+	var upright := up.dot(Vector3.UP)
+	var limit := 0.4 if def.get("bike", false) else 0.15
+	if upright < limit and (absf(speed) < 4.0 or get_contact_count() > 0):
+		_flip_time += delta
+	else:
+		_flip_time = 0.0
+	if _flip_time > (0.6 if def.get("bike", false) else 2.0):
+		wreck("flipped")
+
+
+## A hard velocity change in one step is a crash. Landings count for less: the
+## suspension soaks most of a vertical hit.
+func _check_crash(vel: Vector3, delta: float) -> void:
+	_hit_quiet -= delta
+	var dv := vel - _prev_vel - Vector3.DOWN * _gravity * delta
+	var eff := Vector2(dv.x, dv.z).length() + absf(dv.y) * 0.35
+	if eff > 4.0 and _hit_quiet <= 0.0 and get_contact_count() > 0:
+		_hit_quiet = 0.25
+		hit.emit(clampf(eff / def.crash_dv, 0.0, 1.0))
+		damage = minf(damage + eff / def.crash_dv * 0.25, 1.0)
+	if not is_wrecked and eff > def.crash_dv:
+		wreck("crash")
+
+
+func _on_body_entered(_body: Node) -> void:
+	pass
+
+
+func wreck(reason: String) -> void:
+	if is_wrecked:
+		return
+	is_wrecked = true
+	boosting = false
+	_wreck_time = RESPAWN_DELAY
+	damage = 1.0
+	if reason == "overheat":
+		apply_central_impulse(Vector3.UP * mass * 7.0)
+		apply_torque_impulse(Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1)) * mass * 3.0)
+	wrecked.emit(reason)
+
+
+func respawn() -> void:
+	var t := global_transform
+	if respawn_query.is_valid():
+		t = respawn_query.call(self)
+	global_transform = t
+	linear_velocity = -t.basis.z * 12.0
+	angular_velocity = Vector3.ZERO
+	_prev_vel = linear_velocity
+	is_wrecked = false
+	heat = 0.0
+	damage = 0.35
+	_flip_time = 0.0
+	_warned = false
+	for w in wheels:
+		w.comp = 0.0
+		w.length = def.rest
+	respawned.emit()
+
+
+func _accumulate_dirt(delta: float, speed_ratio: float) -> void:
+	if not grounded:
+		return
+	var rate := 0.012 * speed_ratio * (1.0 + slip * 2.0)
+	if surface == Surface.MUD or surface == Surface.WATER:
+		mud = minf(mud + delta * 0.25 * speed_ratio, 1.0)
+		dirt = minf(dirt + delta * 0.08 * speed_ratio, 1.0)
+	else:
+		dirt = minf(dirt + delta * rate, 1.0)
+		mud = maxf(mud - delta * 0.015, 0.0)   # mud dries to dust
+
+
+func _process(delta: float) -> void:
+	_update_wheel_visuals(delta)
+	for mi in _dirt_meshes:
+		mi.set_instance_shader_parameter("dirt", dirt)
+		mi.set_instance_shader_parameter("mud", mud)
+		mi.set_instance_shader_parameter("charred", damage)
+
+
+var _steer_node: Node3D
+var _steer_base := Transform3D.IDENTITY
+
+
+func _update_wheel_visuals(delta: float) -> void:
+	if _steer_node == null and _visual:
+		_steer_node = _visual.find_child("steer", true, false) as Node3D
+		if _steer_node:
+			_steer_base = _steer_node.transform
+	if _steer_node:
+		# Handlebars and fork turn about their own (raked) axis.
+		_steer_node.transform = _steer_base * Transform3D(Basis(Vector3.UP, -_steer * 0.8), Vector3.ZERO)
+	var inv := _visual.transform.affine_inverse()
+	for w in wheels:
+		var node: Node3D = w.node
+		if node == null:
+			continue
+		w.spin = fmod(w.spin + w.spin_speed * delta, TAU)
+		var center: Vector3 = w.mount - Vector3.UP * w.length
+		var base: Transform3D = w.base
+		var t := Transform3D(base.basis, Vector3.ZERO)
+		t = t.rotated_local(Vector3.RIGHT, -w.spin)
+		if w.steer:
+			t = Transform3D(Basis(Vector3.UP, -_steer), Vector3.ZERO) * t
+		# The node's parent may not be the visual root; go through its parent transform.
+		var parent_xf := Transform3D.IDENTITY
+		var p := node.get_parent()
+		if p is Node3D and p != _visual:
+			parent_xf = _xform_to_visual(p as Node3D)
+		var local_center := parent_xf.affine_inverse() * (inv * center)
+		var xf := Transform3D(t.basis, local_center)
+		if not xf.is_finite():
+			push_error("wheel %s non-finite: spin=%s len=%s mount=%s" % [w.name, w.spin, w.length, w.mount])
+			continue
+		node.transform = xf
+
+
+func _collect_dirt_meshes(root: Node) -> void:
+	var overlay := load("res://shaders/vehicle_dirt.gdshader") as Shader
+	if overlay == null:
+		return
+	var mat := ShaderMaterial.new()
+	mat.shader = overlay
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		if String(mi.name).begins_with("fx_"):
+			continue
+		(mi as MeshInstance3D).material_overlay = mat
+		_dirt_meshes.append(mi)
+
+
+func _greybox() -> Node3D:
+	var root := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.name = "body"
+	var bm := BoxMesh.new()
+	bm.size = def.box
+	body.mesh = bm
+	body.position.y = def.box_y
+	var m := StandardMaterial3D.new()
+	m.albedo_color = def.paint
+	m.roughness = 0.7
+	body.material_override = m
+	root.add_child(body)
+	var cs := _static_comp_for(def)
+	for spec in def.wheels:
+		var wm := MeshInstance3D.new()
+		wm.name = spec.name
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = def.wheel_radius
+		cyl.bottom_radius = def.wheel_radius
+		cyl.height = 0.3
+		wm.mesh = cyl
+		var inner := MeshInstance3D.new()
+		inner.mesh = cyl
+		inner.rotation.z = PI / 2.0
+		wm.mesh = null
+		wm.add_child(inner)
+		var tm := StandardMaterial3D.new()
+		tm.albedo_color = Color(0.08, 0.07, 0.06)
+		inner.material_override = tm
+		wm.position = spec.pos - Vector3.UP * (def.rest - cs)
+		root.add_child(wm)
+	return root
+
+
+static func _static_comp_for(d: Dictionary) -> float:
+	return d.mass * ProjectSettings.get_setting("physics/3d/default_gravity", 14.0) / (d.wheels.size() * d.spring)

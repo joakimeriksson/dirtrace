@@ -1,0 +1,55 @@
+class_name WorldEnv
+extends RefCounted
+
+## The look of the desert: dusty sky, low warm sun with long shadows, ochre haze.
+
+static func build(parent: Node) -> void:
+	var env := Environment.new()
+	var sky := Sky.new()
+	var sky_mat := ShaderMaterial.new()
+	sky_mat.shader = load("res://shaders/desert_sky.gdshader")
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.9
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.0
+	env.tonemap_white = 6.0
+	env.ssao_enabled = true
+	env.ssao_radius = 1.5
+	env.ssao_intensity = 1.6
+	env.glow_enabled = true
+	env.glow_intensity = 0.5
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.2
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_light_color = Color(0.86, 0.66, 0.48)
+	env.fog_light_energy = 1.0
+	env.fog_sun_scatter = 0.35
+	env.fog_density = 0.00045
+	env.fog_aerial_perspective = 0.5
+	env.fog_sky_affect = 0.25
+	env.fog_height = 30.0
+	env.fog_height_density = 0.004
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.1
+	var we := WorldEnvironment.new()
+	we.environment = env
+	parent.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.light_color = Color(1.0, 0.86, 0.68)
+	sun.light_energy = 2.4
+	sun.rotation_degrees = Vector3(-24.0, -125.0, 0.0)
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 450.0
+	sun.directional_shadow_split_1 = 0.04
+	sun.directional_shadow_split_2 = 0.14
+	sun.directional_shadow_split_3 = 0.4
+	sun.shadow_blur = 1.2
+	parent.add_child(sun)

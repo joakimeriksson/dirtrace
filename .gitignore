@@ -1,0 +1,12 @@
+.godot/
+export/
+tools/music/raw/
+out/
+addons/gamesynth/bin/*
+.DS_Store
+build/
+tools/music/previews/
+# Generated: tools/pack_terrain_textures.py rebuilds these from assets/textures.
+assets/terrain/*.png
+tools/music/previews/
+tools/music/raw/

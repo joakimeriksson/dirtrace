@@ -1,0 +1,57 @@
+shader_type sky;
+// Hot, dusty desert sky: bleached blue overhead, a thick ochre haze band on the horizon,
+// a hard sun with a wide glare, and thin high streaks of cloud.
+
+uniform vec3 zenith : source_color = vec3(0.30, 0.48, 0.70);
+uniform vec3 horizon : source_color = vec3(0.92, 0.72, 0.52);
+uniform vec3 haze : source_color = vec3(0.85, 0.58, 0.38);
+uniform vec3 ground_col : source_color = vec3(0.42, 0.3, 0.22);
+uniform float sun_size = 0.9995;
+uniform float sun_glare = 8.0;
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int i = 0; i < 5; i++) {
+		v += a * noise(p);
+		p = p * 2.1 + vec2(3.1, 1.7);
+		a *= 0.5;
+	}
+	return v;
+}
+
+void sky() {
+	vec3 d = EYEDIR;
+	float h = d.y;
+	vec3 col;
+	if (h >= 0.0) {
+		float t = pow(1.0 - h, 4.0);
+		col = mix(zenith, horizon, t);
+		col = mix(col, haze, pow(1.0 - h, 18.0) * 0.8);
+		// High streaky cirrus.
+		vec2 uv = d.xz / (h + 0.12) * 0.6;
+		float c = fbm(uv * vec2(1.0, 3.5) + vec2(TIME * 0.003, 0.0));
+		c = smoothstep(0.55, 0.85, c) * smoothstep(0.0, 0.25, h);
+		col = mix(col, vec3(1.0, 0.95, 0.9), c * 0.45);
+	} else {
+		col = mix(haze, ground_col, smoothstep(0.0, 0.2, -h));
+	}
+	float sd = dot(d, LIGHT0_DIRECTION);
+	if (LIGHT0_ENABLED) {
+		col += LIGHT0_COLOR * pow(max(sd, 0.0), sun_glare) * 0.35;
+		col += LIGHT0_COLOR * pow(max(sd, 0.0), 200.0) * 0.8;
+		col += LIGHT0_COLOR * smoothstep(sun_size, sun_size + 0.0002, sd) * 12.0;
+	}
+	COLOR = col;
+}

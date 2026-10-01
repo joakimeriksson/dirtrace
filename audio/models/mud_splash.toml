@@ -1,0 +1,40 @@
+# A vehicle hitting a mud pool or the water crossing: a heavy slap, a falling rush of
+# spray, and drips. Event sound (power = how hard, distance = how far).
+
+[model]
+name = "mud_splash"
+category = "fx"
+doc = "Wheels into mud or water"
+one_shot = true
+
+[inputs]
+power = { default = 1.0, doc = "How hard" }
+distance = { default = 0.0, doc = "0 close, 1 far" }
+
+[params]
+size = { default = 1.0, min = 0.3, max = 2.0, group = "shape" }
+gain = { default = 1.0, min = 0, max = 2, group = "master" }
+
+[signals]
+slap = "exp(-t / 0.05) * power"
+rush = "exp(-t / (0.35 * size)) * min(t * 40, 1) * power"
+dripping = "exp(-t / 0.6) * power"
+bright = "lerp(3200, 500, clamp(t * 2.5, 0, 1)) * (1 - 0.6 * distance) * (0.9 + 0.2 * rnd)"
+
+[graph]
+nodes = [
+  { id = "brown", type = "noise", color = "brown" },
+  { id = "white", type = "noise" },
+  { id = "thump", type = "svf", mode = "lowpass", in = ["brown"], cutoff = "160 + 120 * rnd", resonance = 0.5 },
+  { id = "spray", type = "svf", mode = "lowpass", in = ["white"], cutoff = "bright", resonance = 0.3 },
+  { id = "drops", type = "dust", rate = "60 * dripping" },
+  { id = "drip", type = "resonators", in = ["drops"], freqs = [700, 950, 1300, 1700, 2300], resonance = 0.9, route = "random", spread = 0.4 },
+  { id = "mix", type = "mix", in = [
+    { from = "thump", gain = "slap * 2.5" },
+    { from = "spray", gain = "rush * 0.9" },
+    { from = "drip", gain = "0.25 * (1 - distance)" },
+  ] },
+  { id = "room", type = "reverb", in = ["mix"], time = 0.6, mix = 0.15 },
+  { id = "out", type = "gain", in = ["room"], gain = "gain" },
+]
+out = "out"

@@ -1,0 +1,108 @@
+class_name ChaseCamera
+extends Camera3D
+
+## Chase camera. Hangs behind the vehicle on a smoothed heading (so landings and slides don't
+## whip it around), keeps world-up so a tumbling car doesn't roll the horizon, looks a little
+## ahead, widens the FOV with speed and shakes on hits, landings and boost.
+## `look_back` swings it round; `camera_toggle` cycles chase / far chase / bumper.
+
+@export var target: Vehicle
+@export var distance := 7.0
+@export var height := 2.4
+@export var look_ahead := 8.0
+@export var follow_speed := 9.0
+@export var turn_follow := 3.5
+@export var base_fov := 70.0
+@export var speed_fov := 22.0
+@export var shake_strength := 0.35
+
+const MODES := [[1.0, 1.0], [1.45, 1.35], [0.0, 0.0]]   # distance and height scale; last = bumper
+var mode := 0
+var _shake := 0.0
+var _heading := Vector3.FORWARD
+var _pos := Vector3.ZERO
+var _size := 1.0
+
+
+func shake(amount: float) -> void:
+	if Settings.get_value("game/camera_shake"):
+		_shake = maxf(_shake, amount)
+
+
+func set_target(v: Vehicle) -> void:
+	target = v
+	var box := v.get_node("Visual") as Node3D
+	# Scale the rig to the vehicle: a war rig needs the camera further back than a bike.
+	_size = clampf(v.def.box.z / 3.5, 0.7, 1.45)
+	_snap()
+
+
+func _ready() -> void:
+	if target:
+		set_target(target)
+
+
+func _snap() -> void:
+	var t := target.global_transform
+	_heading = _flat(-t.basis.z)
+	_pos = t.origin - _heading * distance * _size + Vector3.UP * height * _size
+	global_position = _pos
+	look_at(t.origin + _heading * look_ahead, Vector3.UP)
+
+
+static func _flat(v: Vector3) -> Vector3:
+	v.y = 0.0
+	return v.normalized() if v.length_squared() > 0.0001 else Vector3.FORWARD
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("camera_toggle"):
+		mode = (mode + 1) % MODES.size()
+
+
+func _physics_process(delta: float) -> void:
+	if not is_instance_valid(target):
+		return
+	var t := target.global_transform
+	var body_fwd := _flat(-t.basis.z)
+	var vel := target.linear_velocity
+	var flat_vel := Vector3(vel.x, 0.0, vel.z)
+	# Mostly the body's heading, leaning toward the direction of travel when sliding fast.
+	var want := body_fwd
+	if flat_vel.length() > 6.0 and target.speed > 0.0:
+		want = body_fwd.lerp(flat_vel.normalized(), 0.35).normalized()
+	if target.is_wrecked:
+		want = _heading   # hold still while it tumbles
+	_heading = _heading.slerp(want, 1.0 - exp(-turn_follow * delta)).normalized()
+	var fwd := _heading
+	if Input.is_action_pressed("look_back"):
+		fwd = -fwd
+	var scale: Array = MODES[mode]
+	var s := clampf(absf(target.speed) / target.max_speed, 0.0, 1.3)
+	if scale[0] == 0.0:
+		# Bumper cam: rigid on the body.
+		global_position = t.origin + t.basis.y * 1.2 * _size + (-t.basis.z) * 0.6
+		look_at(global_position - t.basis.z * 10.0, t.basis.y.lerp(Vector3.UP, 0.5))
+	else:
+		var dist: float = distance * _size * scale[0] * (1.0 + 0.12 * s)
+		var desired: Vector3 = t.origin - fwd * dist + Vector3.UP * height * _size * scale[1]
+		_pos = _pos.lerp(desired, 1.0 - exp(-follow_speed * delta))
+		# Never let the camera sink below the ground under it.
+		var space := get_world_3d().direct_space_state
+		var q := PhysicsRayQueryParameters3D.create(_pos + Vector3.UP * 30.0, _pos + Vector3.DOWN * 5.0, 1)
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty() and _pos.y < hit.position.y + 1.0:
+			_pos.y = hit.position.y + 1.0
+		global_position = _pos
+		look_at(t.origin + fwd * look_ahead + Vector3.UP * 0.8, Vector3.UP)
+	if _shake > 0.001:
+		h_offset = randf_range(-1.0, 1.0) * _shake * shake_strength
+		v_offset = randf_range(-1.0, 1.0) * _shake * shake_strength
+		_shake *= exp(-6.0 * delta)
+	else:
+		h_offset = 0.0
+		v_offset = 0.0
+	if target.boosting:
+		shake(0.15)
+	var boost_fov := 8.0 if target.boosting else 0.0
+	fov = lerpf(fov, base_fov + speed_fov * minf(s, 1.0) + boost_fov, minf(3.0 * delta, 1.0))
