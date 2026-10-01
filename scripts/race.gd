@@ -35,6 +35,7 @@ var _finish := {}     ## vehicle -> finish time
 var _lap_start := {}
 var _best_lap := {}
 var _last_good := {}  ## vehicle -> last state on the ground, for respawns
+var _respawns := {}   ## vehicle -> [time, main index] of the last respawn
 var _countdown := 4.0
 var _after_finish := 0.0
 
@@ -153,11 +154,19 @@ func best_lap(v: Vehicle) -> float:
 
 func _respawn_for(v: Vehicle) -> Transform3D:
 	var st: Dictionary = _last_good.get(v, _state[v])
-	# A few metres back from where it went wrong, so it doesn't land in the same hole.
+	# A few metres back from where it went wrong, so it doesn't land in the same hole...
+	var shift := -4
+	# ...unless it already came back here and failed again: then past the obstacle.
+	var last: Array = _respawns.get(v, [-100.0, -1000])
+	if race_time - float(last[0]) < 25.0 and absi(int(st.main) - int(last[1])) < 30:
+		shift = 35
 	var back := st.duplicate()
-	back.index = int(st.index) - 4 if not st.get("branch", false) else maxi(int(st.index) - 4, 0)
-	if not back.get("branch", false):
-		back.index = track.main.at(back.index)
+	if back.get("branch", false):
+		back.index = clampi(int(st.index) + shift, 0, track.branch.size() - 1)
+	else:
+		back.index = track.main.at(int(st.index) + shift)
+	_respawns[v] = [race_time, int(st.main) + maxi(shift, 0)]
+	_last_good[v] = back
 	return track.respawn_transform(back, 0.0)
 
 

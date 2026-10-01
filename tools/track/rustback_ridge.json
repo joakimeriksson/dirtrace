@@ -38,7 +38,7 @@
   "features": [
     {"type": "crest", "at": 2.45, "length": 50, "height": 3.2},
     {"type": "canyon", "from": 3.7, "to": 7.2, "wall": 34, "blend": 5},
-    {"type": "jump", "at": 7.55, "kicker": 2.2, "kicker_length": 26, "gap": 16, "depth": 4.5},
+    {"type": "jump", "at": 7.55, "kicker": 2.0, "kicker_length": 24, "gap": 22, "depth": 3.0},
     {"type": "mud", "from": 10.35, "to": 11.6},
     {"type": "water", "at": 11.0, "length": 46, "depth": 0.7},
     {"type": "crest", "at": 13.5, "length": 30, "height": 2.0},

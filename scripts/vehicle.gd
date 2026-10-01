@@ -67,6 +67,8 @@ var surface_query: Callable
 var respawn_query: Callable
 
 var _visual: Node3D
+var _visual_base := Transform3D.IDENTITY
+var _lean := 0.0   ## bikes: visual lean angle, + to the right
 var _steer := 0.0
 var _prev_vel := Vector3.ZERO
 var _flip_time := 0.0
@@ -117,18 +119,26 @@ func _build_visual() -> void:
 	for spec in def.wheels:
 		var node := _visual.find_child(spec.name, true, false) as Node3D
 		var center: Vector3
+		var side := Vector3(spec.get("x", 0.0), 0.0, 0.0)
 		if node:
-			center = _visual.transform * _local_to_visual(node, Vector3.ZERO)
+			center = _visual.transform * _local_to_visual(node, Vector3.ZERO) + side
 		else:
-			center = spec.pos - Vector3.UP * (def.rest - _static_comp)
+			center = spec.pos + side - Vector3.UP * (def.rest - _static_comp)
 		wheels.append(_make_wheel(spec, node, center))
+	_visual_base = _visual.transform
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	var body_aabb := _body_aabb()
 	if body_aabb.size != Vector3.ZERO:
-		# Shrunk a little: spikes and mirrors shouldn't snag, and the wheels do the ground contact.
-		box.size = body_aabb.size * Vector3(0.88, 0.7, 0.92)
-		shape.position = body_aabb.get_center() + Vector3(0.0, body_aabb.size.y * 0.08, 0.0)
+		# Shrunk a little: spikes and mirrors shouldn't snag. The bottom stays above the hubs:
+		# the wheels do the ground contact, a dragging belly pan would be a hidden brake.
+		var lowest := 1e9
+		for w in wheels:
+			lowest = minf(lowest, w.mount.y - def.rest + _static_comp)
+		var bottom := maxf(body_aabb.position.y, lowest + 0.05)
+		var top := body_aabb.end.y - body_aabb.size.y * 0.1
+		box.size = Vector3(body_aabb.size.x * 0.88, maxf(top - bottom, 0.3), body_aabb.size.z * 0.92)
+		shape.position = Vector3(body_aabb.get_center().x, (top + bottom) * 0.5, body_aabb.get_center().z)
 	else:
 		box.size = def.box
 		shape.position = Vector3(0.0, def.box_y, 0.0)
@@ -193,6 +203,7 @@ func _make_wheel(spec: Dictionary, node: Node3D, center: Vector3) -> Dictionary:
 	q.exclude = [get_rid()]
 	return {
 		"name": spec.name,
+		"x": float(spec.get("x", 0.0)),
 		"node": node,
 		"base": node.transform if node else Transform3D.IDENTITY,
 		"mount": center + Vector3.UP * (def.rest - _static_comp),
@@ -268,6 +279,7 @@ func _physics_process(delta: float) -> void:
 		_bike_balance(delta, b, steer)
 	else:
 		_self_right(delta, b)
+	_stability(delta, b, steer)
 	_track_flip(delta, up)
 	_accumulate_dirt(delta, speed_ratio)
 
@@ -453,6 +465,31 @@ func _air_control(delta: float, b: Basis, steer: float) -> void:
 		angular_velocity += -b.z * roll_err * 2.5 * delta
 
 
+## Arcade stability control. On the ground, a slide past ~25 degrees gets yaw pushed back
+## toward the direction of travel (less for the handbrake, which wants the slide). In the
+## air, the heading drifts toward the flight path, so a jump lands pointing the right way.
+func _stability(delta: float, b: Basis, steer: float) -> void:
+	var flat_v := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+	var v := flat_v.length()
+	if v < 5.0 or speed < 0.0:
+		return
+	var fwd := Vector3(-b.z.x, 0.0, -b.z.z).normalized()
+	var dir := flat_v / v
+	var slip_angle := asin(clampf(fwd.cross(dir).y, -1.0, 1.0))   # + = sliding to the left
+	var bike: bool = def.get("bike", false)
+	if grounded:
+		var allowed := 0.45 if not handbrake_in else 0.9
+		var excess := signf(slip_angle) * maxf(absf(slip_angle) - allowed, 0.0)
+		var k := (6.0 if bike else 3.5) * clampf(v / 20.0, 0.3, 1.0)
+		angular_velocity.y += excess * k * delta * 10.0
+		if bike:
+			# A bike pointing one way and travelling another falls over: keep them together.
+			angular_velocity.y += slip_angle * 2.5 * delta * 10.0 * clampf(v / 25.0, 0.2, 1.0) * 0.4
+	elif absf(steer) < 0.1:
+		angular_velocity.y += slip_angle * (3.0 if bike else 1.5) * delta * 4.0
+		angular_velocity.y *= exp(-(2.0 if bike else 0.8) * delta)
+
+
 ## Cars: a light hand that keeps the body square to the ground it's on.
 func _self_right(delta: float, b: Basis) -> void:
 	if not grounded:
@@ -466,9 +503,15 @@ func _self_right(delta: float, b: Basis) -> void:
 	angular_velocity += err * 3.0 * delta
 
 
-## Bikes stay up by leaning into the turn: the target lean comes from how hard the bike is
-## actually turning, plus some of the steering input so it feels immediate.
+## Bikes: the physics body stays square to the ground (it rides on two pairs of contacts), and
+## the lean is computed from how hard it's turning and shown on the model in _process.
 func _bike_balance(delta: float, b: Basis, steer: float) -> void:
+	var target := 0.0
+	if grounded:
+		var yaw_rate := angular_velocity.dot(b.y)
+		target = atan(-speed * yaw_rate / _gravity) * 0.9 + steer * 0.2 * clampf(absf(speed) / 10.0, 0.0, 1.0)
+		target = clampf(target, -def.lean_max, def.lean_max)
+	_lean = lerpf(_lean, target, clampf(delta * 8.0, 0.0, 1.0))
 	var fwd := -b.z
 	var ground_up := Vector3.UP
 	if grounded:
@@ -477,23 +520,11 @@ func _bike_balance(delta: float, b: Basis, steer: float) -> void:
 			if w.contact:
 				ground_up += w.normal
 		ground_up = ground_up.normalized()
-	var lean := 0.0
-	if grounded:
-		var yaw_rate := angular_velocity.dot(b.y)
-		lean = atan(-speed * yaw_rate / _gravity) * 0.8 + steer * 0.25 * clampf(absf(speed) / 10.0, 0.0, 1.0)
-		lean = clampf(lean, -def.lean_max, def.lean_max)
-	var desired := ground_up.rotated(fwd, lean)
-	var err := b.y.cross(desired).dot(fwd)
+	# The springs keep it mostly square on the ground, with a hand from a mild roll hold; in the
+	# air the hold levels it so it lands on both pairs.
+	var err := b.y.cross(ground_up).dot(fwd)
 	var roll_rate := angular_velocity.dot(fwd)
-	var kp := 60.0 if grounded else 25.0
-	var kd := 10.0 if grounded else 6.0
-	angular_velocity += fwd * (err * kp - roll_rate * kd) * delta
-	if grounded:
-		# Keep both wheels down under power: no accidental wheelies on every throttle stab.
-		var pitch_err := b.y.cross(ground_up).dot(b.x)
-		angular_velocity += b.x * (pitch_err * 30.0 - angular_velocity.dot(b.x) * 4.0) * delta
-		# Steering a bike at speed mostly comes from the lean; help the yaw along.
-		angular_velocity += b.y * -steer * 1.2 * clampf(absf(speed) / 20.0, 0.2, 1.0) * delta
+	angular_velocity += fwd * (err * 12.0 - roll_rate * 3.0) * delta
 
 
 func _track_flip(delta: float, up: Vector3) -> void:
@@ -589,13 +620,26 @@ func _update_wheel_visuals(delta: float) -> void:
 	if _steer_node:
 		# Handlebars and fork turn about their own (raked) axis.
 		_steer_node.transform = _steer_base * Transform3D(Basis(Vector3.UP, -_steer * 0.8), Vector3.ZERO)
-	var inv := _visual.transform.affine_inverse()
+	if def.get("bike", false):
+		_visual.transform = _visual_base * Transform3D(Basis(Vector3.BACK, -_lean), Vector3.ZERO)
+	var inv := _visual_base.affine_inverse()
+	var done := {}
 	for w in wheels:
 		var node: Node3D = w.node
-		if node == null:
+		if node == null or done.has(node):
 			continue
-		w.spin = fmod(w.spin + w.spin_speed * delta, TAU)
-		var center: Vector3 = w.mount - Vector3.UP * w.length
+		done[node] = true
+		# Paired contacts (bikes) drive one visible wheel: use the pair's average.
+		var center := Vector3.ZERO
+		var spin_speed := 0.0
+		var count := 0
+		for o in wheels:
+			if o.node == node:
+				center += o.mount - Vector3.UP * o.length - Vector3(o.x, 0.0, 0.0)
+				spin_speed += o.spin_speed
+				count += 1
+		center /= count
+		w.spin = fmod(w.spin + spin_speed / count * delta, TAU)
 		var base: Transform3D = w.base
 		var t := Transform3D(base.basis, Vector3.ZERO)
 		t = t.rotated_local(Vector3.RIGHT, -w.spin)
