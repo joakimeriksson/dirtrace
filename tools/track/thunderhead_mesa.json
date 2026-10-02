@@ -1,0 +1,281 @@
+{
+ "id": "thunderhead",
+ "name": "Thunderhead Mesa",
+ "order": 2,
+ "seed": 404,
+ "laps": 3,
+ "blurb": "Flat out on top of the world. Cliff-edge sweepers, a plunge into the slot canyon or the goat trail along its rim, and a causeway back with nothing either side.",
+ "_comment": "Control points are [x, z, y, width] in metres; the loop closes from the last back to the first, and the race runs in the order of the points. See tools/track/bake_track.py for the feature types.",
+ "terrain": {
+  "style": "mesa",
+  "floor": 42,
+  "top": 116,
+  "conform": 0.9,
+  "conform_far": 230,
+  "ring_start": 680,
+  "ring_height": 60,
+  "ring_relief": 190,
+  "props": 0.8
+ },
+ "env": {
+  "sun_elevation": 17,
+  "sun_azimuth": -70,
+  "sun_color": [
+   1.0,
+   0.62,
+   0.36
+  ],
+  "sun_energy": 2.4,
+  "ambient": 1.15,
+  "zenith": [
+   0.2,
+   0.22,
+   0.46
+  ],
+  "horizon": [
+   0.98,
+   0.56,
+   0.32
+  ],
+  "haze": [
+   0.9,
+   0.42,
+   0.24
+  ],
+  "fog_color": [
+   0.86,
+   0.5,
+   0.34
+  ],
+  "fog_density": 0.0005,
+  "exposure": 1.12,
+  "strata_tint": [
+   0.92,
+   0.46,
+   0.3
+  ],
+  "tint_strength": 0.6
+ },
+ "main": [
+  [
+   300,
+   250,
+   120,
+   30
+  ],
+  [
+   320,
+   60,
+   120,
+   30
+  ],
+  [
+   290,
+   -140,
+   118,
+   28
+  ],
+  [
+   190,
+   -320,
+   114,
+   26
+  ],
+  [
+   20,
+   -430,
+   108,
+   25
+  ],
+  [
+   -170,
+   -440,
+   98,
+   23
+  ],
+  [
+   -330,
+   -360,
+   84,
+   21
+  ],
+  [
+   -420,
+   -220,
+   72,
+   20
+  ],
+  [
+   -380,
+   -80,
+   66,
+   20
+  ],
+  [
+   -460,
+   60,
+   64,
+   20
+  ],
+  [
+   -400,
+   210,
+   70,
+   21
+  ],
+  [
+   -270,
+   330,
+   86,
+   24
+  ],
+  [
+   -110,
+   420,
+   102,
+   26
+  ],
+  [
+   60,
+   410,
+   112,
+   28
+  ],
+  [
+   220,
+   360,
+   119,
+   30
+  ]
+ ],
+ "branches": [
+  {
+   "name": "Goat Trail",
+   "kind": "ledge",
+   "from": 6.25,
+   "to": 10.4,
+   "surface": "rock",
+   "sides": [
+    10,
+    -24
+   ],
+   "points": [
+    [
+     -290,
+     -260,
+     96,
+     14
+    ],
+    [
+     -275,
+     -100,
+     98,
+     13
+    ],
+    [
+     -330,
+     50,
+     96,
+     13
+    ],
+    [
+     -305,
+     180,
+     90,
+     14
+    ]
+   ],
+   "features": [
+    {
+     "type": "crest",
+     "at": 0.5,
+     "length": 40,
+     "height": 1.6
+    }
+   ]
+  },
+  {
+   "name": "Butte Chicane",
+   "kind": "rock",
+   "from": 11.8,
+   "to": 13.7,
+   "surface": "rock",
+   "points": [
+    [
+     -60,
+     352,
+     101,
+     16
+    ],
+    [
+     70,
+     345,
+     111,
+     16
+    ]
+   ],
+   "features": [
+    {
+     "type": "table",
+     "at": 0.5,
+     "height": 2.0,
+     "up": 18,
+     "top": 10,
+     "down": 26
+    }
+   ]
+  }
+ ],
+ "features": [
+  {
+   "type": "sides",
+   "from": 1.4,
+   "to": 4.7,
+   "left": 18,
+   "right": -34
+  },
+  {
+   "type": "drop",
+   "at": 4.85,
+   "height": 1.9,
+   "approach": 70
+  },
+  {
+   "type": "canyon",
+   "from": 6.3,
+   "to": 10.3,
+   "wall": 42
+  },
+  {
+   "type": "whoops",
+   "from": 8.6,
+   "to": 9.5,
+   "amplitude": 0.45,
+   "wavelength": 32
+  },
+  {
+   "type": "table",
+   "at": 11.2,
+   "height": 2.6,
+   "up": 22,
+   "top": 12,
+   "down": 32
+  },
+  {
+   "type": "ridge",
+   "from": 12.3,
+   "to": 13.9,
+   "drop": 32
+  },
+  {
+   "type": "crest",
+   "at": 13.3,
+   "length": 50,
+   "height": 2.2
+  },
+  {
+   "type": "start",
+   "at": 0.0
+  }
+ ]
+}

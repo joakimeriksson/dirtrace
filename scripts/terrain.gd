@@ -36,7 +36,7 @@ func load_track(dir: String, info: Dictionary) -> void:
 	for w in info.get("water", []):
 		water.append({"center": Vector3(w.center[0], w.center[1], w.center[2]), "radius": float(w.radius)})
 	_build_collision()
-	_build_mesh(far, splat_tex)
+	_build_mesh(far, splat_tex, info)
 
 
 func _build_collision() -> void:
@@ -58,7 +58,7 @@ func _build_collision() -> void:
 	add_child(body)
 
 
-func _build_mesh(far: PackedFloat32Array, splat_tex: Texture2D) -> void:
+func _build_mesh(far: PackedFloat32Array, splat_tex: Texture2D, info: Dictionary) -> void:
 	var fine_img := Image.create_from_data(fine_size, fine_size, false, Image.FORMAT_RF, heights.to_byte_array())
 	var far_img := Image.create_from_data(far_size, far_size, false, Image.FORMAT_RF, far.to_byte_array())
 	# Mip pyramids: each coarser level reads heights pre-filtered to its own spacing.
@@ -75,6 +75,12 @@ func _build_mesh(far: PackedFloat32Array, splat_tex: Texture2D) -> void:
 	_material.set_shader_parameter("far_size", float(far_size))
 	_material.set_shader_parameter("far_res", far_res)
 	_material.set_shader_parameter("grid_half", CELLS / 2.0)
+	var look: Dictionary = info.get("env", {})
+	for key in ["strata_tint", "ground_tint", "road_tint"]:
+		if look.has(key):
+			_material.set_shader_parameter(key, Color(look[key][0], look[key][1], look[key][2]))
+	if look.has("tint_strength"):
+		_material.set_shader_parameter("tint_strength", float(look.tint_strength))
 	var full := _level_mesh(false)
 	var ring := _level_mesh(true)
 	for level in LEVELS:

@@ -208,9 +208,9 @@ func _tyres(list: Array) -> void:
 		var basis := Basis(Vector3.UP, b[4])
 		var origin := Vector3(b[0], b[1], b[2])
 		var first := xforms.size()
-		# A short wall of tyre stacks across the run-off.
+		# A short wall of tyre stacks along the edge of the road.
 		for k in range(-3, 4):
-			var stack_pos := origin + basis.x * k * 1.15
+			var stack_pos := origin + basis.z * k * 1.15
 			var h: float = race.terrain.height_at(stack_pos.x, stack_pos.z)
 			for level in 3 + (k + 7) % 2:
 				xforms.append(Transform3D(Basis(), Vector3(stack_pos.x, h + 0.13 + level * 0.25, stack_pos.z)))
@@ -218,7 +218,7 @@ func _tyres(list: Array) -> void:
 		wall.set_meta("sound", "rubber")
 		var cs := CollisionShape3D.new()
 		var box := BoxShape3D.new()
-		box.size = Vector3(8.0, 1.0, 1.1)
+		box.size = Vector3(1.1, 1.0, 8.0)
 		cs.shape = box
 		cs.transform = Transform3D(basis, origin + Vector3.UP * 0.5)
 		wall.add_child(cs)
@@ -229,7 +229,7 @@ func _tyres(list: Array) -> void:
 		area.collision_mask = 2
 		var acs := CollisionShape3D.new()
 		var abox := BoxShape3D.new()
-		abox.size = Vector3(10.0, 3.0, 4.0)
+		abox.size = Vector3(4.0, 3.0, 10.0)
 		acs.shape = abox
 		acs.transform = Transform3D(basis, origin + Vector3.UP * 0.8)
 		area.add_child(acs)
@@ -333,28 +333,33 @@ func _banners(list: Array) -> void:
 		i += 1
 
 
+## Fences of rusted corrugated sheet along the roadside, leaning at odd angles. They run
+## parallel to the road (the prop's z axis is the road's direction), well back from its edge.
 func _scrapwalls(list: Array) -> void:
 	var body := StaticBody3D.new()
 	body.set_meta("sound", "metal")
 	add_child(body)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
 	for b in list:
 		var root := Node3D.new()
 		root.position = Vector3(b[0], b[1], b[2])
 		root.rotation.y = b[4]
 		add_child(root)
-		# Corrugated sheets leaning on posts, at odd angles.
 		for k in range(-2, 3):
 			var sheet := MeshInstance3D.new()
 			var bm := BoxMesh.new()
-			bm.size = Vector3(2.4, 2.6, 0.06)
+			bm.size = Vector3(0.06, 2.6, 2.4)
 			sheet.mesh = bm
 			sheet.material_override = _iron_mat
-			sheet.position = Vector3(k * 2.2, 1.2, randf_range(-0.2, 0.2))
-			sheet.rotation = Vector3(randf_range(-0.15, 0.15), randf_range(-0.2, 0.2), randf_range(-0.12, 0.12))
+			var at := root.to_global(Vector3(0.0, 0.0, k * 2.2))
+			var ground: float = race.terrain.height_at(at.x, at.z)
+			sheet.position = Vector3(rng.randf_range(-0.2, 0.2), ground - root.position.y + 1.2, k * 2.2)
+			sheet.rotation = Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(-0.2, 0.2), rng.randf_range(-0.15, 0.15))
 			root.add_child(sheet)
 		var cs := CollisionShape3D.new()
 		var box := BoxShape3D.new()
-		box.size = Vector3(11.0, 2.6, 0.6)
+		box.size = Vector3(0.6, 2.6, 11.0)
 		cs.shape = box
 		cs.transform = Transform3D(Basis(Vector3.UP, b[4]), root.position + Vector3.UP * 1.3)
 		body.add_child(cs)

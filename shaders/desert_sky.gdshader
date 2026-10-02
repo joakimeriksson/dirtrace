@@ -8,6 +8,7 @@ uniform vec3 haze : source_color = vec3(0.85, 0.58, 0.38);
 uniform vec3 ground_col : source_color = vec3(0.42, 0.3, 0.22);
 uniform float sun_size = 0.9995;
 uniform float sun_glare = 8.0;
+uniform float overcast = 0.0;   // 0 thin high streaks, 1 a low grey deck that hides the sun
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -43,7 +44,12 @@ void sky() {
 		vec2 uv = d.xz / (h + 0.12) * 0.6;
 		float c = fbm(uv * vec2(1.0, 3.5) + vec2(TIME * 0.003, 0.0));
 		c = smoothstep(0.55, 0.85, c) * smoothstep(0.0, 0.25, h);
-		col = mix(col, vec3(1.0, 0.95, 0.9), c * 0.45);
+		col = mix(col, vec3(1.0, 0.95, 0.9), c * 0.45 * (1.0 - overcast));
+		if (overcast > 0.0) {
+			float deck = fbm(d.xz / (h + 0.25) * 1.3 + vec2(TIME * 0.006, 0.0));
+			vec3 grey = mix(horizon * 0.72, horizon * 1.08, smoothstep(0.3, 0.75, deck));
+			col = mix(col, grey, overcast * (0.55 + 0.45 * smoothstep(0.25, 0.6, deck)));
+		}
 	} else {
 		col = mix(haze, ground_col, smoothstep(0.0, 0.2, -h));
 	}
@@ -51,7 +57,7 @@ void sky() {
 	if (LIGHT0_ENABLED) {
 		col += LIGHT0_COLOR * pow(max(sd, 0.0), sun_glare) * 0.35;
 		col += LIGHT0_COLOR * pow(max(sd, 0.0), 200.0) * 0.8;
-		col += LIGHT0_COLOR * smoothstep(sun_size, sun_size + 0.0002, sd) * 12.0;
+		col += LIGHT0_COLOR * smoothstep(sun_size, sun_size + 0.0002, sd) * 12.0 * (1.0 - overcast);
 	}
 	COLOR = col;
 }

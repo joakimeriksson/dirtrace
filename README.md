@@ -7,7 +7,8 @@ a split route and a mud crossing. Godot 4.7, GDScript.
 ## Run
 
 ```sh
-godot --path .                          # title -> garage -> race
+godot --path .                          # title -> track select -> garage -> race
+DR_TRACK=thunderhead godot --path . res://scenes/race.tscn   # rustback, thunderhead, sludge
 godot --path . res://scenes/race.tscn   # straight into a race (buggy)
 DR_VEHICLE=bike godot --path . res://scenes/race.tscn
 ```
@@ -41,7 +42,9 @@ Boost heats the engine. Past 80% the gauge flashes; at 100% it blows. Mud and wa
 ## Rebuilding generated content
 
 ```sh
-python3 tools/track/bake_track.py tools/track/rustback_ridge.json tracks/rustback --preview /tmp/track.png
+python3 tools/track/bake_track.py tools/track/rustback_ridge.json tracks/rustback
+python3 tools/track/bake_track.py tools/track/thunderhead_mesa.json tracks/thunderhead
+python3 tools/track/bake_track.py tools/track/sludge_basin.json tracks/sludge
 python3 tools/fetch_textures.py           # CC0 textures from Poly Haven -> assets/textures/
 python3 tools/pack_terrain_textures.py    # -> assets/terrain/*.png (git-ignored, needed to run)
 for v in buggy rig bike; do
@@ -64,6 +67,9 @@ Files named `race_*` play during races and on the title screen.
 - `DR_NO_MUSIC=1`: no music.
 - `DR_GARAGE=1`: open straight into the garage.
 - `godot --headless --path . res://tools/drive_test.tscn`: physics on flat ground.
+- `DR_SHOTS=<dir> godot --path . res://tools/still_test.tscn` then `python3 tools/still_diff.py <dir>`: what moves when nothing should (creeping vehicles, swimming terrain).
+- `DR_AUTOPILOT=1 [DR_VEHICLE=bike] godot --path . res://tools/motion_audit.tscn`: camera judder and body shake numbers.
+- `DR_CRASH_LOG=1`: print why each crash happened.
 - `DR_SHOTS=<dir> godot --path . res://tools/model_view.tscn`: turntable renders of the models.
 
 ## Credits

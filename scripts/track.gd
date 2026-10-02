@@ -13,8 +13,13 @@ class Line:
 	var radius := PackedFloat32Array()
 	var bank := PackedFloat32Array()
 	var closed := true
-	## Branch only: the main-loop sample each branch sample stands for, for lap progress.
+	## Branch only: the main-loop sample each branch sample stands for (for lap progress),
+	## the main samples where it leaves and rejoins, and what sort of route it is.
 	var main_index := PackedInt32Array()
+	var from := -1
+	var to := -1
+	var name := ""
+	var kind := "dirt"
 
 	func size() -> int:
 		return points.size()
@@ -49,14 +54,15 @@ class Line:
 		return best
 
 
+var id := ""
 var name := ""
+var blurb := ""
 var laps := 3
 var step := 2.0
 var main := Line.new()
-var branch: Line = null
-var branch_from := -1   ## main sample where the branch leaves
-var branch_to := -1     ## main sample where it rejoins
+var branches: Array[Line] = []
 var props := {}
+var env := {}
 var info := {}
 
 
@@ -64,16 +70,22 @@ static func load_from(dir: String) -> Track:
 	var t := Track.new()
 	var text := FileAccess.get_file_as_string(dir.path_join("track.json"))
 	t.info = JSON.parse_string(text)
+	t.id = t.info.get("id", dir.get_file())
 	t.name = t.info.name
+	t.blurb = t.info.get("blurb", "")
 	t.laps = int(t.info.get("laps", 3))
 	t.step = float(t.info.step)
+	t.env = t.info.get("env", {})
 	t.main = _line(t.info.main, true)
-	if t.info.has("branch"):
-		t.branch = _line(t.info.branch, false)
-		for v in t.info.branch.main_index:
-			t.branch.main_index.append(int(v))
-		t.branch_from = int(t.info.branch.from)
-		t.branch_to = int(t.info.branch.to)
+	for b in t.info.get("branches", []):
+		var line := _line(b, false)
+		for v in b.main_index:
+			line.main_index.append(int(v))
+		line.from = int(b.from)
+		line.to = int(b.to)
+		line.name = b.get("name", "")
+		line.kind = b.get("kind", "dirt")
+		t.branches.append(line)
 	t.props = t.info.get("props", {})
 	return t
 
@@ -104,40 +116,40 @@ func length() -> float:
 	return main.size() * step
 
 
-## Where a vehicle is: which line, which sample there, and the main-loop sample that counts
-## for progress. `state` is the vehicle's previous answer (or {} the first time).
+## Where a vehicle is: which line (`branch`: -1 the main loop, else an index into `branches`),
+## which sample there, and the main-loop sample that counts for progress. `state` is the
+## vehicle's previous answer (or {} the first time).
 func locate(p: Vector3, state: Dictionary) -> Dictionary:
-	var on_branch: bool = state.get("branch", false)
+	var on: int = state.get("branch", -1)
 	var hint: int = state.get("index", -1)
-	var mi: int
-	if on_branch and branch:
-		var bi := branch.nearest(p, hint, 12)
-		var to_main := main.nearest(p, branch.main_index[bi], 30)
-		var d_branch := branch.points[bi].distance_to(p)
+	if on >= 0:
+		var br := branches[on]
+		var bi := br.nearest(p, hint, 12)
+		var to_main := main.nearest(p, br.main_index[bi], 30)
+		var d_branch := br.points[bi].distance_to(p)
 		var d_main := main.points[to_main].distance_to(p)
 		# Leave the branch at its end, or if the vehicle is clearly back on the main line.
-		if bi >= branch.size() - 2 or (d_main + 4.0 < d_branch and d_main < main.width[to_main] * 0.5):
-			return {"branch": false, "index": to_main, "main": to_main}
-		return {"branch": true, "index": bi, "main": branch.main_index[bi]}
-	mi = main.nearest(p, hint, 14)
-	if branch and _near_branch_start(mi):
-		var bi := branch.nearest(p, -1 if not state.has("bhint") else int(state.bhint), 10)
-		if bi < branch.size() / 3:
-			var d_branch := branch.points[bi].distance_to(p)
-			var d_main := main.points[mi].distance_to(p)
-			if d_branch + 3.0 < d_main and d_branch < branch.width[bi] * 0.5 + 2.0:
-				return {"branch": true, "index": bi, "main": branch.main_index[bi]}
-	return {"branch": false, "index": mi, "main": mi}
-
-
-func _near_branch_start(mi: int) -> bool:
+		if bi >= br.size() - 2 or (d_main + 4.0 < d_branch and d_main < main.width[to_main] * 0.5):
+			return {"branch": -1, "index": to_main, "main": to_main}
+		return {"branch": on, "index": bi, "main": br.main_index[bi]}
+	var mi := main.nearest(p, hint, 14)
 	var n := main.size()
-	var d := posmod(mi - branch_from, n)
-	return d < 60 or d > n - 10
+	for k in branches.size():
+		var br := branches[k]
+		var past := posmod(mi - br.from, n)
+		if past < 60 or past > n - 10:
+			var bi := br.nearest(p, -1, 0)
+			if bi < br.size() / 3:
+				var d_branch := br.points[bi].distance_to(p)
+				var d_main := main.points[mi].distance_to(p)
+				if d_branch + 3.0 < d_main and d_branch < br.width[bi] * 0.5 + 2.0:
+					return {"branch": k, "index": bi, "main": br.main_index[bi]}
+	return {"branch": -1, "index": mi, "main": mi}
 
 
 func line_of(state: Dictionary) -> Line:
-	return branch if state.get("branch", false) and branch else main
+	var on: int = state.get("branch", -1)
+	return branches[on] if on >= 0 else main
 
 
 ## Lateral offset from the line's centre (+ right) and the half-width there.

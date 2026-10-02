@@ -1,15 +1,30 @@
 #!/usr/bin/env python3
-"""Bake a track definition (tools/track/<name>.json) into terrain data for Godot.
+"""Bake a track definition (tools/track/<id>.json) into terrain data for Godot.
 
-    python3 tools/track/bake_track.py tools/track/rustback_ridge.json tracks/rustback [--preview out.png]
+    python3 tools/track/bake_track.py tools/track/rustback_ridge.json tracks/rustback
 
 Writes into the output folder:
   height.bin   float32 little-endian, FINE x FINE metres of terrain at 1 m, rows along +z
   far.bin      float32, FAR x FAR at 8 m: the mountains out to the horizon (fine area included)
   splat.png    RGBA8 over the fine area: R road, G mud, B across-track coordinate, A rock line
+  map.png      a shaded map of the track, for the track-select screen
   track.json   the racing lines sampled every 2 m (position, width, bank, corner radius),
-               the branch, water pools and prop spots
+               the branches, water pools, prop spots and the track's look (sun, fog, tints)
 The Godot side (scripts/terrain.gd, scripts/track.gd) reads these; nothing here is needed at runtime.
+
+A track is a closed main loop through control points [x, z, y, width] plus any number of
+branches that leave it and rejoin. The landscape follows the track: near the road the ground
+takes the road's height (plus the natural landscape's bumps), and features shape it from there:
+  sides   {from, to, left, right}   ground beside the road: + a wall that high, - a drop that deep
+  canyon  {from, to, wall}          walls on both sides        ridge {from, to, drop} drops on both
+  crest   {at, length, height}      a hump                     whoops {from, to, amplitude, wavelength}
+  jump    {at, kicker, kicker_length, gap, depth}   a kicker over a gully
+  table   {at, height, up, top, down}               a table-top jump
+  drop    {at, height, approach}                    a ledge: a long rise, then it falls away
+  mud / rock {from, to}             surface            water {at, length, depth}   a pool across the road
+  start   {at}                      flat grid area
+Positions on the main loop are control-point numbers with fractions (7.5 = halfway from point 7
+to point 8); on a branch they are fractions of its length (0..1).
 """
 import argparse
 import json
@@ -94,24 +109,46 @@ def smoothstep(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 
-def natural(x, z, seed):
-    """Desert badlands: rolling basins, ridged mountains, terraced mesas, and a ring of
-    high peaks around the arena so the world ends in mountains, not an edge."""
+def natural(x, z, seed, T):
+    """The landscape before the track is cut into it, in one of three styles:
+    badlands  rolling basins, ridged hills and terraced mesas
+    mesa      a high tableland cut by canyons, with buttes standing on the canyon floors
+    basin     a low bowl of dunes and mud flats
+    All end in a ring of mountains around the arena, so the world has no edge."""
+    style = T.get("style", "badlands")
     wx = x + 120.0 * (fbm(x / 500.0, z / 500.0, seed + 201, 3) - 0.5)
     wz = z + 120.0 * (fbm(x / 500.0 + 9.0, z / 500.0, seed + 202, 3) - 0.5)
-    base = fbm(wx / 650.0, wz / 650.0, seed, 5)
-    ridge = ridged(wx / 420.0, wz / 420.0, seed + 7, 5)
-    h = 8.0 + 38.0 * base + 70.0 * ridge ** 1.6
-    # Mesas: flat-topped benches with steep steps between them.
-    step = 13.0
-    t = h / step
-    frac = t - np.floor(t)
-    mesa = fbm(wx / 300.0, wz / 300.0, seed + 41, 2)   # only some areas are terraced
-    terr = (np.floor(t) + smoothstep(0.55, 0.92, frac)) * step
-    h = h + (terr - h) * smoothstep(0.45, 0.65, mesa) * 0.85
+    if style == "mesa":
+        m = fbm(wx / 560.0, wz / 560.0, seed, 4)
+        table = smoothstep(0.47, 0.53, m)
+        floor = T.get("floor", 30.0) + 16.0 * fbm(wx / 240.0, wz / 240.0, seed + 3, 3)
+        top = T.get("top", 105.0) + 14.0 * fbm(wx / 380.0, wz / 380.0, seed + 4, 3)
+        # Cliff faces in two steps with a bench between, like eroded sandstone.
+        bench = smoothstep(0.43, 0.47, m) * 0.35 + table * 0.65
+        h = floor + (top - floor) * bench
+        butte = smoothstep(0.66, 0.72, fbm(wx / 170.0, wz / 170.0, seed + 9, 3)) * (1.0 - table)
+        h += butte * (38.0 + 30.0 * fbm(wx / 90.0, wz / 90.0, seed + 10, 2))
+        h += 3.0 * ridged(wx / 60.0, wz / 60.0, seed + 12, 3)
+    elif style == "basin":
+        r0 = np.sqrt(x * x + z * z)
+        h = T.get("floor", 10.0) + T.get("bowl", 46.0) * (r0 / 620.0) ** 2
+        # Long dune ridges, all running the same way, and soft swells under them.
+        dune = ridged((wx * 0.8 + wz * 0.6) / 120.0, (wz * 0.8 - wx * 0.6) / 420.0, seed + 5, 3)
+        h += 9.0 * dune * smoothstep(120.0, 420.0, r0) + 12.0 * fbm(wx / 260.0, wz / 260.0, seed, 4)
+    else:
+        base = fbm(wx / 650.0, wz / 650.0, seed, 5)
+        ridge = ridged(wx / 420.0, wz / 420.0, seed + 7, 5)
+        h = 8.0 + 38.0 * base + 70.0 * ridge ** 1.6
+        # Mesas: flat-topped benches with steep steps between them.
+        step = 13.0
+        t = h / step
+        frac = t - np.floor(t)
+        mesa = fbm(wx / 300.0, wz / 300.0, seed + 41, 2)   # only some areas are terraced
+        terr = (np.floor(t) + smoothstep(0.55, 0.92, frac)) * step
+        h = h + (terr - h) * smoothstep(0.45, 0.65, mesa) * 0.85
     r = np.sqrt(x * x + z * z)
-    ring = smoothstep(640.0, 980.0, r)
-    h += ring * (90.0 + 150.0 * ridged(x / 300.0, z / 300.0, seed + 31, 5))
+    ring = smoothstep(T.get("ring_start", 640.0), T.get("ring_end", 980.0), r)
+    h += ring * (T.get("ring_height", 90.0) + T.get("ring_relief", 150.0) * ridged(x / 300.0, z / 300.0, seed + 31, 5))
     far_ring = smoothstep(1800.0, 3200.0, r)
     h += far_ring * 260.0 * fbm(x / 1500.0, z / 1500.0, seed + 77, 4)
     # Fine grit so flat ground isn't billiard-table flat.
@@ -206,6 +243,169 @@ def frames(samples, closed):
     return p, t, right, curv
 
 
+class Line:
+    """One racing line: the main loop or a branch, sampled every STEP metres, with everything
+    the terrain needs to know about the road at each sample."""
+
+    def __init__(self, samples, par, closed):
+        self.closed = closed
+        self.par = par
+        self.n = len(samples)
+        samples = samples.copy()
+        mode = "wrap" if closed else "nearest"
+        # Smooth the heights so control-point kinks don't become ledges.
+        samples[:, 2] = ndimage.gaussian_filter1d(samples[:, 2], 6, mode=mode)
+        self.p, self.t, self.r, curv = frames(samples, closed)
+        self.curv = ndimage.gaussian_filter1d(curv, 8, mode=mode)
+        # Banked into the turn; positive = right side higher (left turn).
+        self.bank = ndimage.gaussian_filter1d(np.clip(self.curv * 9.0, -0.14, 0.14), 10, mode=mode)
+        self.w = samples[:, 3]
+        n = self.n
+        self.dh = np.zeros(n)
+        self.mud = np.zeros(n)
+        self.rock = np.zeros(n)
+        self.side_l = np.zeros(n)    # ground beside the road: + wall height, - drop depth
+        self.side_r = np.zeros(n)
+        self.blend_l = np.full(n, 30.0)
+        self.blend_r = np.full(n, 30.0)
+        self.berm = np.full(n, 0.9)
+        self.water = []              # [{index, length, depth}]
+        self.ravines = []            # [(index, depth, gap)]
+
+    @property
+    def surf_y(self):
+        return self.p[:, 1] + self.dh
+
+    def index(self, pos):
+        """Sample index of a position: a control-point number on the main loop, a 0..1
+        fraction on a branch."""
+        if not self.closed:
+            return int(round(np.clip(pos, 0.0, 1.0) * (self.n - 1)))
+        m = float(np.ceil(self.par.max()))   # number of control points
+        return int(np.argmin(np.abs(((self.par - pos + m / 2) % m) - m / 2)))
+
+    def along(self, c):
+        """Signed distance in metres of every sample from sample c."""
+        idx = np.arange(self.n)
+        if self.closed:
+            return ((idx - c + self.n // 2) % self.n - self.n // 2) * STEP
+        return (idx - c) * STEP
+
+    def span(self, a, b, ease=60.0):
+        """0..1 weight that is 1 between samples a and b, easing in and out over `ease` metres."""
+        idx = np.arange(self.n)
+        if self.closed:
+            inside = ((idx - a) % self.n) < ((b - a) % self.n)
+            ramp = np.minimum((idx - a) % self.n, (b - idx) % self.n) * STEP
+        else:
+            inside = (idx >= a) & (idx <= b)
+            ramp = np.minimum(idx - a, b - idx) * STEP
+            # A branch that starts or ends inside the span keeps full weight there.
+            if a <= 0:
+                ramp = (b - idx) * STEP
+            if b >= self.n - 1:
+                ramp = np.where(a <= 0, 1e9, (idx - a) * STEP)
+        return np.clip(ramp / max(ease, 1e-6), 0, 1) * inside
+
+    def apply(self, f):
+        kind = f["type"]
+        if kind == "crest":
+            d = self.along(self.index(f["at"]))
+            self.dh += f["height"] * np.exp(-(d / (f["length"] / 2.5)) ** 2)
+        elif kind == "whoops":
+            a, b = self.index(f["from"]), self.index(f["to"])
+            idx = np.arange(self.n)
+            span = (idx - a) % self.n if self.closed else idx - a
+            length = (b - a) % self.n if self.closed else b - a
+            inside = (span >= 0) & (span < length)
+            env = np.sin(np.pi * np.clip(span / max(length, 1), 0, 1)) ** 0.5
+            self.dh += np.where(inside, f["amplitude"] * env * (0.5 - 0.5 * np.cos(2 * np.pi * span * STEP / f["wavelength"])), 0.0)
+        elif kind == "jump":
+            c = self.index(f["at"])
+            d = self.along(c)
+            kl, gap = f["kicker_length"], f["gap"]
+            # Kicker: rises over kl metres, ends at the gap's near edge.
+            kick = np.where((d > -kl - gap / 2) & (d <= -gap / 2), f["kicker"] * np.clip((d + kl + gap / 2) / kl, 0, 1) ** 2.0, 0.0)
+            # Gap: a rounded gully, deep enough to look scary, shallow-sided enough that
+            # anyone who comes up short can drive out of it.
+            g = np.abs(d) / (gap / 2)
+            trench = np.where(g < 1.0, -f["depth"] * (0.5 + 0.5 * np.cos(np.pi * np.clip(g, 0, 1))), 0.0)
+            # Landing: a long down-slope from the far lip, so it doesn't hurt.
+            land = np.where((d > gap / 2) & (d < gap / 2 + 45), 1.6 * np.clip(1 - (d - gap / 2) / 45.0, 0, 1) ** 1.5, 0.0)
+            self.dh += kick + trench + land
+            self.ravines.append((c, f["depth"], gap))
+        elif kind == "table":
+            # Table-top: up a ramp, a flat top to clear (or roll over), down a ramp.
+            d = self.along(self.index(f["at"]))
+            up, top, down, hgt = f.get("up", 22.0), f.get("top", 14.0), f.get("down", 30.0), f["height"]
+            rise = np.clip((d + top / 2 + up) / up, 0, 1)
+            fall = np.clip((top / 2 + down - d) / down, 0, 1)
+            # Curved up-ramp (steepest at the lip), straight landing ramp.
+            self.dh += hgt * np.minimum(rise ** 1.7, fall)
+        elif kind == "drop":
+            # A ledge: the road climbs gently for `approach` metres, then falls away.
+            d = self.along(self.index(f["at"]))
+            ap, hgt = f.get("approach", 70.0), f["height"]
+            rise = smoothstep(-ap, 0.0, d)
+            fall = smoothstep(0.0, f.get("edge", 7.0), d)
+            self.dh += hgt * rise * (1.0 - fall)
+        elif kind in ("sides", "canyon", "ridge"):
+            a, b = self.index(f["from"]), self.index(f["to"])
+            k = self.span(a, b)
+            if kind == "canyon":
+                left = right = f["wall"]
+            elif kind == "ridge":
+                left = right = -f["drop"]
+            else:
+                left, right = f.get("left", 0.0), f.get("right", 0.0)
+            for side, val in (("l", left), ("r", right)):
+                if val == 0:
+                    continue
+                arr = getattr(self, "side_" + side)
+                setattr(self, "side_" + side, np.where(np.abs(val * k) > np.abs(arr), val * k, arr))
+                # Walls stand close to the road, drops start just past the shoulder.
+                near = f.get("blend", 5.0 if val > 0 else 8.0)
+                bl = getattr(self, "blend_" + side)
+                setattr(self, "blend_" + side, np.where(k > 0, 30.0 + (near - 30.0) * k, bl))
+            self.berm = np.where(k > 0, 0.5, self.berm)
+            if kind == "canyon":
+                self.rock = np.maximum(self.rock, 0.45 * k)
+        elif kind == "mud":
+            self.mud = np.maximum(self.mud, self.span(self.index(f["from"]), self.index(f["to"]), 25.0))
+        elif kind == "rock":
+            self.rock = np.maximum(self.rock, self.span(self.index(f["from"]), self.index(f["to"]), 25.0))
+        elif kind == "water":
+            c = self.index(f["at"])
+            d = self.along(c)
+            self.dh -= f["depth"] * 1.6 * smoothstep(f["length"] / 2 + 12, f["length"] / 2 - 6, np.abs(d))
+            self.water.append({"index": int(c), "length": f["length"], "depth": f["depth"]})
+        elif kind == "start":
+            d = self.along(self.index(f["at"]))
+            self.dh *= 1 - smoothstep(90, 60, np.abs(d))   # flatten the grid area
+        else:
+            raise SystemExit(f"unknown feature type '{kind}'")
+
+    def export(self, extra=None):
+        sel = slice(None, None, OUT_STEP)
+        radius = np.clip(1.0 / np.maximum(np.abs(self.curv), 1e-4), 8.0, 2000.0)
+        radius = ndimage.minimum_filter1d(radius, 9)
+        out = {
+            "points": [[round(float(a), 3), round(float(b), 3), round(float(c), 3)] for a, b, c in zip(self.p[sel, 0], self.surf_y[sel], self.p[sel, 2])],
+            "width": [round(float(v), 2) for v in self.w[sel]],
+            "bank": [round(float(v), 4) for v in self.bank[sel]],
+            "radius": [round(float(v), 1) for v in radius[sel]],
+        }
+        if extra:
+            out.update(extra)
+        return out
+
+
+def make_line(points, closed):
+    dense, par = catmull_rom(np.array(points, dtype=np.float64), closed)
+    samples, par, length = resample(dense, par, STEP, closed)
+    return samples, par, length
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("spec")
@@ -214,245 +414,198 @@ def main():
     args = ap.parse_args()
     spec = json.load(open(args.spec))
     seed = spec.get("seed", 1)
+    T = spec.get("terrain", {})
     os.makedirs(args.out, exist_ok=True)
 
-    # Main loop.
-    main_pts = np.array(spec["main"], dtype=np.float64)   # x, z, y, w
-    dense, dpar = catmull_rom(main_pts, closed=True)
-    main_s, main_par, main_len = resample(dense, dpar, STEP, closed=True)
-    n_main = len(main_s)
-    print(f"main loop: {main_len:.0f} m, {n_main} samples")
-
-    def s_at(param):
-        """Arc-length index of a control-point parameter on the main loop."""
-        return int(np.argmin(np.abs(((main_par - param + len(main_pts) / 2) % len(main_pts)) - len(main_pts) / 2)))
-
-    # Height offsets along the main loop from features.
-    dh = np.zeros(n_main)
-    mud = np.zeros(n_main)
-    rock = np.zeros(n_main)
-    wall = np.zeros(n_main)
-    ridge = np.zeros(n_main)
-    blend = np.full(n_main, 30.0)
-    berm = np.full(n_main, 0.9)
-    idx = np.arange(n_main)
-    water = []
-    ravines = []
+    # --- lines -----------------------------------------------------------------------
+    samples, par, length = make_line(spec["main"], True)
+    main_line = Line(samples, par, True)
     for f in spec.get("features", []):
-        if f["type"] == "crest":
-            c = s_at(f["at"])
-            d = (idx - c + n_main // 2) % n_main - n_main // 2
-            dh += f["height"] * np.exp(-(d / (f["length"] / 2.5)) ** 2)
-        elif f["type"] == "whoops":
-            a, b = s_at(f["from"]), s_at(f["to"])
-            span = (idx - a) % n_main
-            length = (b - a) % n_main
-            inside = span < length
-            env = np.sin(np.pi * np.clip(span / max(length, 1), 0, 1)) ** 0.5
-            dh += np.where(inside, f["amplitude"] * env * (0.5 - 0.5 * np.cos(2 * np.pi * span * STEP / f["wavelength"])), 0.0)
-        elif f["type"] == "jump":
-            c = s_at(f["at"])
-            d = ((idx - c + n_main // 2) % n_main - n_main // 2) * STEP
-            kl = f["kicker_length"]
-            gap = f["gap"]
-            # Kicker: rises over kl metres, ends at the gap's near edge.
-            kick = np.where((d > -kl - gap / 2) & (d <= -gap / 2), f["kicker"] * np.clip((d + kl + gap / 2) / kl, 0, 1) ** 2.0, 0.0)
-            # Gap: a rounded gully, deep enough to look scary, shallow-sided enough that
-            # anyone who comes up short can drive out of it.
-            g = np.abs(d) / (gap / 2)
-            trench = np.where(g < 1.0, -f["depth"] * (0.5 + 0.5 * np.cos(np.pi * np.clip(g, 0, 1))), 0.0)
-            # Landing: a long down-slope from the far lip, so it doesn't hurt.
-            land = np.where((d > gap / 2) & (d < gap / 2 + 45), 1.6 * (1 - (d - gap / 2) / 45.0) ** 1.5, 0.0)
-            dh += kick + trench + land
-            p = main_s[c]
-            ravines.append((c, f["depth"], gap))
-        elif f["type"] == "canyon":
-            a, b = s_at(f["from"]), s_at(f["to"])
-            inside = ((idx - a) % n_main) < ((b - a) % n_main)
-            ramp = np.minimum((idx - a) % n_main, (b - idx) % n_main) * STEP
-            k = np.clip(ramp / 60.0, 0, 1) * inside
-            wall = np.maximum(wall, f["wall"] * k)
-            blend = np.where(inside, 30.0 + (f["blend"] - 30.0) * k, blend)
-            berm = np.where(inside, 0.5, berm)
-            rock = np.maximum(rock, 0.45 * k)
-        elif f["type"] == "ridge":
-            a, b = s_at(f["from"]), s_at(f["to"])
-            inside = ((idx - a) % n_main) < ((b - a) % n_main)
-            ramp = np.minimum((idx - a) % n_main, (b - idx) % n_main) * STEP
-            k = np.clip(ramp / 60.0, 0, 1) * inside
-            ridge = np.maximum(ridge, f["drop"] * k)
-            blend = np.where(inside, 30.0 + (8.0 - 30.0) * k, blend)
-            berm = np.where(inside, 0.6, berm)
-        elif f["type"] == "mud":
-            a, b = s_at(f["from"]), s_at(f["to"])
-            inside = ((idx - a) % n_main) < ((b - a) % n_main)
-            ramp = np.minimum((idx - a) % n_main, (b - idx) % n_main) * STEP
-            mud = np.maximum(mud, inside * np.clip(ramp / 25.0, 0, 1))
-        elif f["type"] == "water":
-            c = s_at(f["at"])
-            d = ((idx - c + n_main // 2) % n_main - n_main // 2) * STEP
-            dh -= f["depth"] * 1.6 * smoothstep(f["length"] / 2 + 12, f["length"] / 2 - 6, np.abs(d))
-            water.append({"index": int(c), "length": f["length"], "depth": f["depth"]})
-        elif f["type"] == "start":
-            c = s_at(f["at"])
-            d = ((idx - c + n_main // 2) % n_main - n_main // 2) * STEP
-            # Flatten the grid area.
-            dh *= 1 - smoothstep(90, 60, np.abs(d))
-    # Smooth the main loop's heights so control-point kinks don't become ledges.
-    main_s[:, 2] = ndimage.gaussian_filter1d(main_s[:, 2], 6, mode="wrap")
-    p_main, t_main, r_main, curv_main = frames(main_s, closed=True)
-    curv_main = ndimage.gaussian_filter1d(curv_main, 8, mode="wrap")
-    bank_main = np.clip(curv_main * 9.0, -0.14, 0.14)   # rad; positive = right side higher (left turn)
-    bank_main = ndimage.gaussian_filter1d(bank_main, 10, mode="wrap")
-    surf_y_main = p_main[:, 1] + dh
-    width_main = main_s[:, 3]
+        main_line.apply(f)
+    print(f"main loop: {length:.0f} m, {main_line.n} samples")
 
-    # Branch: an open spline from the main loop out through its own points and back.
-    br = spec.get("branch")
-    branch = None
-    if br:
-        a, b = s_at(br["from"]), s_at(br["to"])
-        def main_ctrl(i):
-            return [p_main[i % n_main, 0], p_main[i % n_main, 2], surf_y_main[i % n_main], width_main[i % n_main]]
-        ctrl = [main_ctrl(a - 30), main_ctrl(a)] + [list(q) for q in br["points"]] + [main_ctrl(b), main_ctrl(b + 30)]
-        bdense, bpar = catmull_rom(np.array(ctrl), closed=False)
-        bs, bpar2, blen = resample(bdense, bpar, STEP, closed=False)
-        # Keep only the part between the two junctions.
-        keep = (bpar2 >= 1.0) & (bpar2 <= len(ctrl) - 2.0)
-        bs = bs[keep]
-        bs[:, 2] = ndimage.gaussian_filter1d(bs[:, 2], 6, mode="nearest")
-        p_b, t_b, r_b, curv_b = frames(bs, closed=False)
-        curv_b = ndimage.gaussian_filter1d(curv_b, 8, mode="nearest")
-        bank_b = ndimage.gaussian_filter1d(np.clip(curv_b * 9.0, -0.14, 0.14), 10, mode="nearest")
-        nb = len(bs)
-        main_span = (b - a) % n_main
-        branch = {
-            "p": p_b, "t": t_b, "r": r_b, "curv": curv_b, "bank": bank_b, "w": bs[:, 3],
-            "surf_y": p_b[:, 1], "from": a, "to": b,
-            "main_index": (a + np.linspace(0, main_span, nb)).astype(np.int64) % n_main,
-            "rock": 1.0 if br.get("surface") == "rock" else 0.0,
-        }
-        print(f"branch: {blen:.0f} m, {nb} samples, main {a}->{b}")
+    branch_specs = spec.get("branches") or ([spec["branch"]] if "branch" in spec else [])
+    branches = []
+    for br in branch_specs:
+        a, b = main_line.index(br["from"]), main_line.index(br["to"])
+        n = main_line.n
+
+        def ctrl(i):
+            i %= n
+            return [main_line.p[i, 0], main_line.p[i, 2], main_line.surf_y[i], main_line.w[i]]
+        # Leaves and rejoins along the main line's own direction: two main-line points at each end.
+        pts = [ctrl(a - 30), ctrl(a)] + [list(q) for q in br["points"]] + [ctrl(b), ctrl(b + 30)]
+        dense, bpar = catmull_rom(np.array(pts, dtype=np.float64), False)
+        bs, bpar, blen = resample(dense, bpar, STEP, False)
+        keep = (bpar >= 1.0) & (bpar <= len(pts) - 2.0)   # only the part between the junctions
+        line = Line(bs[keep], bpar[keep], False)
+        surface = br.get("surface")
+        if surface == "rock":
+            line.rock[:] = 1.0
+        elif surface == "mud":
+            ends = np.minimum(np.arange(line.n), line.n - 1 - np.arange(line.n)) * STEP
+            line.mud = np.clip(ends / 25.0, 0, 1)
+        line.blend_l[:] = 22.0
+        line.blend_r[:] = 22.0
+        line.berm[:] = 0.6
+        if "ridge" in br:
+            line.apply({"type": "ridge", "from": 0.0, "to": 1.0, "drop": br["ridge"]})
+        if "sides" in br:
+            line.apply({"type": "sides", "from": 0.0, "to": 1.0, "left": br["sides"][0], "right": br["sides"][1]})
+        for f in br.get("features", []):
+            line.apply(f)
+        # Ease the branch's side profile in from nothing at both ends, where it shares the road.
+        ease = np.clip(np.minimum(np.arange(line.n), line.n - 1 - np.arange(line.n)) * STEP / 50.0, 0, 1)
+        line.side_l *= ease
+        line.side_r *= ease
+        span = (b - a) % n
+        line.main_from, line.main_to = a, b
+        line.main_index = (a + np.linspace(0, span, line.n)).astype(np.int64) % n
+        line.spec = br
+        branches.append(line)
+        print(f"branch '{br.get('name', '?')}': {line.n} m (main takes {span} m), main {a} -> {b}")
+
+    lines = [main_line] + branches
+
+    def cat(attr):
+        return np.concatenate([getattr(l, attr) for l in lines])
+    P, R, W, SY, BANK = cat("p"), cat("r"), cat("w"), cat("surf_y"), cat("bank")
+    SL, SR, BL, BR, BERM, MUD, ROCK = cat("side_l"), cat("side_r"), cat("blend_l"), cat("blend_r"), cat("berm"), cat("mud"), cat("rock")
 
     # --- terrain ---------------------------------------------------------------------
-    half = FINE / 2.0
     coords = (np.arange(FINE) - (FINE - 1) / 2.0)
     gx, gz = np.meshgrid(coords, coords)       # [row=z, col=x]
     print("natural terrain...")
-    nat = natural(gx, gz, seed)
-
-    # All track samples in one KD-tree: main then branch.
-    P = [p_main]
-    R = [r_main]
-    W = [width_main]
-    SY = [surf_y_main]
-    BANK = [bank_main]
-    WALL = [wall]
-    RIDGE = [ridge]
-    BLEND = [blend]
-    BERM = [berm]
-    MUD = [mud]
-    ROCK = [rock]
-    if branch:
-        nb = len(branch["p"])
-        P.append(branch["p"])
-        R.append(branch["r"])
-        W.append(branch["w"])
-        SY.append(branch["surf_y"])
-        BANK.append(branch["bank"])
-        WALL.append(np.zeros(nb))
-        RIDGE.append(np.full(nb, float(br.get("ridge", 0.0))))
-        BLEND.append(np.full(nb, 8.0 if br.get("ridge") else 22.0))
-        BERM.append(np.full(nb, 0.6))
-        MUD.append(np.zeros(nb))
-        ROCK.append(np.full(nb, branch["rock"]))
-    P = np.concatenate(P)
-    R = np.concatenate(R)
-    W = np.concatenate(W)
-    SY = np.concatenate(SY)
-    BANK = np.concatenate(BANK)
-    WALL = np.concatenate(WALL)
-    RIDGE = np.concatenate(RIDGE)
-    BLEND = np.concatenate(BLEND)
-    BERM = np.concatenate(BERM)
-    MUD = np.concatenate(MUD)
-    ROCK = np.concatenate(ROCK)
+    nat = natural(gx, gz, seed, T)
 
     print("carving track...")
     tree = cKDTree(P[:, [0, 2]])
     cells = np.stack([gx.ravel(), gz.ravel()], axis=1)
-    dist, k = tree.query(cells, k=1)
-    dist = dist.reshape(FINE, FINE)
+    _, k = tree.query(cells, k=1)
     k = k.reshape(FINE, FINE)
     dx = gx - P[k, 0]
     dz = gz - P[k, 2]
     lat = dx * R[k, 0] + dz * R[k, 2]
     d = np.sqrt(dx * dx + dz * dz)
     hw = W[k] / 2.0
-    lat_c = np.clip(lat, -hw, hw)
-    road_h = SY[k] - lat_c * np.tan(BANK[k]) - 0.12 * (lat_c / hw) ** 2
-    # Ruts: two shallow grooves where the wheels run, plus a racing-line groove.
-    ruts = -0.06 * (np.exp(-((np.abs(lat_c) - hw * 0.35) / 0.9) ** 2))
-    road_h = road_h + ruts
     over = np.maximum(d - hw, 0.0)
+
+    # The land follows the track: near the road the ground sits at the road's height, keeping
+    # the natural landscape's bumps on top; further out it eases into the natural landscape.
+    conform = T.get("conform", 0.85)
+    if conform > 0:
+        edge = np.maximum(np.abs(gx), np.abs(gz))
+        c = conform * (1.0 - smoothstep(T.get("conform_near", 50.0), T.get("conform_far", 260.0), over)) * (1.0 - smoothstep(600.0, 740.0, edge))
+        base = ndimage.gaussian_filter(SY[k], 30.0)
+        detail = nat - ndimage.gaussian_filter(nat, 45.0)
+        land = nat * (1.0 - c) + (base + detail * T.get("detail", 0.7)) * c
+    else:
+        land = nat
+
+    def surface(group):
+        """Road surface height from the nearest sample of a group of lines (banked, crowned,
+        rutted; level with the road's edge beyond it), and how far past the edge each cell is."""
+        gp, gr, gw, gy, gb = (np.concatenate([getattr(l, a) for l in group]) for a in ("p", "r", "w", "surf_y", "bank"))
+        _, gk = cKDTree(gp[:, [0, 2]]).query(cells, k=1)
+        gk = gk.reshape(FINE, FINE)
+        ddx = gx - gp[gk, 0]
+        ddz = gz - gp[gk, 2]
+        glat = ddx * gr[gk, 0] + ddz * gr[gk, 2]
+        ghw = gw[gk] / 2.0
+        gover = np.maximum(np.sqrt(ddx * ddx + ddz * ddz) - ghw, 0.0)
+        lc = np.clip(glat, -ghw, ghw)
+        top = gy[gk] - lc * np.tan(gb[gk]) - 0.12 * (lc / ghw) ** 2
+        top = top - 0.06 * (np.exp(-((np.abs(lc) - ghw * 0.35) / 0.9) ** 2))   # ruts where the wheels run
+        return top, gover, np.sqrt(ddx * ddx + ddz * ddz) - ghw
+
+    # Where a branch leaves or rejoins, two roads overlap, each with its own height and camber.
+    # Blend them by how far inside each road a cell is, so they meet without a step.
+    top, over, edge_dist = surface([main_line])
+    if branches:
+        top_m, over_m = top, over
+        top_b, over_b, edge_b = surface(branches)
+        wm = 1.0 - smoothstep(0.0, 6.0, over_m)
+        wb = 1.0 - smoothstep(0.0, 6.0, over_b)
+        both = wm + wb
+        nearest_main = k < main_line.n
+        top = np.where(both > 0, (wm * top_m + wb * top_b) / np.maximum(both, 1e-6), np.where(nearest_main, top_m, top_b))
+        # "Off the road" means off every road: a cell on the branch is road even where the
+        # main line's centre happens to be the nearer one.
+        over = np.minimum(over_m, over_b)
+        edge_dist = np.minimum(edge_dist, edge_b)
+        # In the wedge where two roads part or meet, no cliffs or drops: they only start once
+        # the other road is well clear, so a late change of mind costs time, not the car.
+        wedge = smoothstep(10.0, 45.0, np.maximum(over_m, over_b))
+    else:
+        wedge = 1.0
     berm_h = BERM[k] * np.where(over < 7.0, np.sin(np.pi * np.clip(over / 7.0, 0, 1)) ** 1.5, 0.0)
-    edge_h = SY[k] - np.sign(lat) * hw * np.tan(BANK[k]) - 0.12
-    near = np.where(over > 0, edge_h + berm_h, road_h)
-    # Canyon walls: the natural ground beside the track is pushed up to a cliff.
-    # Fades out again past ~100 m so it's a canyon, not a plateau.
-    rim = smoothstep(BLEND[k] + 110.0, BLEND[k] + 40.0, over)
-    cliff = np.maximum(nat, SY[k] + WALL[k] * (0.75 + 0.5 * fbm(gx / 40.0, gz / 40.0, seed + 5, 3)))
-    nat_local = np.where(WALL[k] > 0, nat + (cliff - nat) * rim, nat)
-    # Ridges: the ground beside the road falls away below it, a steep drop within ~50 m of
-    # the shoulder easing back into the natural landscape further out.
-    fall = SY[k] - RIDGE[k] * smoothstep(4.0, 50.0, over) - 2.0 * smoothstep(0.0, 6.0, over)
-    away = smoothstep(BLEND[k] + 190.0, BLEND[k] + 80.0, over)
-    nat_local = np.where(RIDGE[k] > 0, nat_local + (np.minimum(nat_local, fall) - nat_local) * away, nat_local)
-    tb = smoothstep(2.0, BLEND[k], over)
-    h = near + (nat_local - near) * tb
+    near = top + berm_h
+    side = np.where(lat < 0, SL[k], SR[k])
+    blend = np.where(lat < 0, BL[k], BR[k])
+
+    def soften(field):
+        """Each cell takes these values from its nearest track sample, which jumps where the
+        nearest sample changes (another part of the track, the other side of a bend). Away
+        from the road, blur those jumps out so they don't show as seams in the ground."""
+        return field + (ndimage.gaussian_filter(field, 18.0) - field) * smoothstep(8.0, 45.0, over)
+    side = soften(side)
+    blend = soften(blend)
+    ref_y = soften(SY[k])
+    wall = np.maximum(side, 0.0) * wedge
+    drop = np.maximum(-side, 0.0) * wedge
+    # Walls: the ground beside the track is pushed up to a cliff, fading out again past
+    # ~100 m so it's a canyon, not a plateau.
+    rim = smoothstep(blend + 110.0, blend + 40.0, over)
+    cliff = np.maximum(land, ref_y + wall * (0.75 + 0.5 * fbm(gx / 40.0, gz / 40.0, seed + 5, 3)))
+    land = land + (cliff - land) * rim * smoothstep(0.0, 1.0, wall)
+    # Drops: the ground beside the road falls away below it, steeply within ~50 m of the
+    # shoulder, easing back into the landscape further out.
+    fall = ref_y - drop * smoothstep(4.0, 50.0, over) - 2.0 * smoothstep(0.0, 6.0, over)
+    away = smoothstep(blend + 190.0, blend + 80.0, over)
+    land = land + (np.minimum(land, fall) - land) * away * smoothstep(0.0, 1.0, drop)
+    tb = smoothstep(2.0, blend, over)
+    h = near + (land - near) * tb
     # Ravines across the track at jumps, so the gap is a real gully and not a pothole.
-    for (c, depth, gap) in ravines:
-        cp = p_main[c]
-        tv = t_main[c]
-        rel_x = gx - cp[0]
-        rel_z = gz - cp[2]
-        along = rel_x * tv[0] + rel_z * tv[2]
-        side = np.abs(rel_x * r_main[c, 0] + rel_z * r_main[c, 2])
-        # Only beside the road: the road itself keeps its own smooth dip (from the jump feature),
-        # so there's no flat-bottomed trench with a wall to drive into on the far side.
-        mask = smoothstep(gap / 2 + 6, gap / 2 - 2, np.abs(along)) * smoothstep(90.0, 40.0, side) * smoothstep(W[c] / 2 - 1.0, W[c] / 2 + 6.0, side)
-        target = surf_y_main[c] - 1.0
-        h = np.where(mask > 0, h + (np.minimum(h, target) - h) * mask, h)
+    for line in lines:
+        for (c, depth, gap) in line.ravines:
+            cp, tv, rv = line.p[c], line.t[c], line.r[c]
+            rel_x = gx - cp[0]
+            rel_z = gz - cp[2]
+            along = rel_x * tv[0] + rel_z * tv[2]
+            across = np.abs(rel_x * rv[0] + rel_z * rv[2])
+            # Only beside the road: the road itself keeps its own smooth dip (from the jump),
+            # so there's no flat-bottomed trench with a wall to drive into on the far side.
+            mask = smoothstep(gap / 2 + 6, gap / 2 - 2, np.abs(along)) * smoothstep(90.0, 40.0, across) * smoothstep(line.w[c] / 2 - 1.0, line.w[c] / 2 + 6.0, across)
+            target = line.surf_y[c] - 1.0
+            h = np.where(mask > 0, h + (np.minimum(h, target) - h) * mask, h)
 
     # --- splat -----------------------------------------------------------------------
-    road = 1.0 - smoothstep(-1.0, 2.0, d - hw)
+    road = 1.0 - smoothstep(-1.0, 2.0, edge_dist)
     mudmask = MUD[k] * (1.0 - smoothstep(4.0, 14.0, over))
     mudmask *= 0.55 + 0.45 * fbm(gx / 6.0, gz / 6.0, seed + 11, 3)
     mudmask = np.clip(mudmask * 1.6, 0, 1)
     across = np.clip(lat / np.maximum(hw, 1.0) * 0.5 + 0.5, 0, 1)
     rockmask = ROCK[k] * road
     water_out = []
-    for wdef in water:
-        c = wdef["index"]
-        cp = p_main[c]
-        level = surf_y_main[c] + wdef["depth"] * 1.6 - wdef["depth"] + 0.05
-        level = float(surf_y_main[c] + wdef["depth"])
-        # The pool fills the dip; a little wider than the track.
-        rel = np.sqrt((gx - cp[0]) ** 2 + (gz - cp[2]) ** 2)
-        pool = (h < level) & (rel < wdef["length"] * 1.2)
-        mudmask = np.maximum(mudmask, ndimage.binary_dilation(pool, iterations=4) * 1.0)
-        water_out.append({"center": [float(cp[0]), level, float(cp[2])], "radius": wdef["length"] * 1.2,
-                          "index": int(c)})
+    for line in lines:
+        for wdef in line.water:
+            c = wdef["index"]
+            cp = line.p[c]
+            level = float(line.surf_y[c] + wdef["depth"])
+            # The pool fills the dip; a little wider than the track.
+            rel = np.sqrt((gx - cp[0]) ** 2 + (gz - cp[2]) ** 2)
+            pool = (h < level) & (rel < wdef["length"] * 1.2)
+            mudmask = np.maximum(mudmask, ndimage.binary_dilation(pool, iterations=4) * 1.0)
+            water_out.append({"center": [float(cp[0]), level, float(cp[2])], "radius": wdef["length"] * 1.2})
 
     splat = np.stack([road, mudmask, across, rockmask], axis=-1)
-    splat_img = (np.clip(splat, 0, 1) * 255).astype(np.uint8)
-    Image.fromarray(splat_img, "RGBA").save(os.path.join(args.out, "splat.png"))
+    Image.fromarray((np.clip(splat, 0, 1) * 255).astype(np.uint8), "RGBA").save(os.path.join(args.out, "splat.png"))
 
     # Far map, with the carved fine terrain dropped in so the two agree where they overlap.
     far_coords = (np.arange(FAR) - (FAR - 1) / 2.0) * FAR_RES
     fx, fz = np.meshgrid(far_coords, far_coords)
     print("far terrain...")
-    far = natural(fx, fz, seed)
+    far = natural(fx, fz, seed, T)
     small = ndimage.zoom(h, 1.0 / FAR_RES, order=1)
     off = (FAR - small.shape[0]) // 2
     far[off:off + small.shape[0], off:off + small.shape[1]] = small
@@ -461,43 +614,38 @@ def main():
     far.astype("<f4").tofile(os.path.join(args.out, "far.bin"))
 
     # --- track.json ------------------------------------------------------------------
-    def line(p, w, bank, curv, surf_y, extra=None):
-        sel = slice(None, None, OUT_STEP)
-        radius = np.clip(1.0 / np.maximum(np.abs(curv), 1e-4), 8.0, 2000.0)
-        radius = ndimage.minimum_filter1d(radius, 9)
-        out = {
-            "points": [[round(float(a), 3), round(float(b), 3), round(float(c), 3)] for a, b, c in zip(p[sel, 0], surf_y[sel], p[sel, 2])],
-            "width": [round(float(v), 2) for v in w[sel]],
-            "bank": [round(float(v), 4) for v in bank[sel]],
-            "radius": [round(float(v), 1) for v in radius[sel]],
-        }
-        if extra:
-            out.update(extra)
-        return out
-
     track = {
+        "id": spec.get("id", os.path.basename(os.path.normpath(args.out))),
         "name": spec["name"],
+        "blurb": spec.get("blurb", ""),
+        "order": spec.get("order", 99),
         "laps": spec.get("laps", 3),
+        "length": round(float(length)),
         "step": STEP * OUT_STEP,
         "fine_size": FINE,
         "far_size": FAR,
         "far_res": FAR_RES,
-        "main": line(p_main, width_main, bank_main, curv_main, surf_y_main),
+        "env": spec.get("env", {}),
+        "main": main_line.export(),
+        "branches": [],
         "water": water_out,
     }
-    if branch:
-        track["branch"] = line(branch["p"], branch["w"], branch["bank"], branch["curv"], branch["surf_y"], {
-            "main_index": [int(v) // OUT_STEP for v in branch["main_index"][::OUT_STEP]],
-            "from": int(branch["from"]) // OUT_STEP,
-            "to": int(branch["to"]) // OUT_STEP,
-        })
+    for line in branches:
+        track["branches"].append(line.export({
+            "name": line.spec.get("name", "Branch"),
+            "kind": line.spec.get("kind", line.spec.get("surface", "dirt")),
+            "main_index": [int(v) // OUT_STEP for v in line.main_index[::OUT_STEP]],
+            "from": int(line.main_from) // OUT_STEP,
+            "to": int(line.main_to) // OUT_STEP,
+        }))
 
     # Prop spots: boulders off the road, tyre stacks and banners on the outside of corners.
     rng = np.random.default_rng(seed)
     props = {"boulder": [], "banner": [], "tyres": [], "wreck": [], "deadtree": [], "scrapwall": []}
     slope_y, slope_x = np.gradient(h)
     slope = np.sqrt(slope_x ** 2 + slope_y ** 2)
-    for _ in range(9000):
+    density = T.get("props", 1.0)
+    for _ in range(int(9000 * density)):
         i, j = rng.integers(8, FINE - 8, size=2)
         if road[j, i] > 0.01 or over[j, i] < 9.0:
             continue
@@ -515,43 +663,66 @@ def main():
             props["deadtree"].append([x, y, z, float(rng.uniform(0.8, 1.4)), float(rng.uniform(0, 6.283))])
         elif o < 60 and rng.random() < 0.012:
             props["wreck"].append([x, y, z, 1.0, float(rng.uniform(0, 6.283))])
-    for i in range(0, n_main, 3):
-        c = curv_main[i]
-        if abs(c) > 1 / 120.0 and rng.random() < 0.35:
-            side = -1.0 if c > 0 else 1.0   # outside of the corner
-            off = width_main[i] / 2 + 4.0
-            px = p_main[i, 0] + r_main[i, 0] * off * side
-            pz = p_main[i, 2] + r_main[i, 2] * off * side
-            j_, i_ = int(round(pz + (FINE - 1) / 2)), int(round(px + (FINE - 1) / 2))
-            if 0 <= i_ < FINE and 0 <= j_ < FINE:
-                yaw = math.atan2(t_main[i, 0], t_main[i, 2])
-                props["tyres"].append([float(px), float(h[j_, i_]), float(pz), 1.0, yaw])
-    for i in range(0, n_main, 40):
+
+    def beside(line, i, off, reach=6.0):
+        """A spot `off` metres to the right of sample i, if it's on the map and it and the
+        `reach` metres either side of it along the road are off every road."""
+        px = line.p[i, 0] + line.r[i, 0] * off
+        pz = line.p[i, 2] + line.r[i, 2] * off
+        j_, i_ = int(round(pz + (FINE - 1) / 2)), int(round(px + (FINE - 1) / 2))
+        if not (12 <= i_ < FINE - 12 and 12 <= j_ < FINE - 12):
+            return None
+        for a in np.linspace(-reach, reach, 7):
+            qi = int(round(i_ + line.t[i, 0] * a))
+            qj = int(round(j_ + line.t[i, 2] * a))
+            if road[qj - 1:qj + 2, qi - 1:qi + 2].max() > 0.01:
+                return None
+        return [float(px), float(h[j_, i_]), float(pz), 1.0, math.atan2(line.t[i, 0], line.t[i, 2])]
+
+    m = main_line
+    for i in range(0, m.n, 3):
+        cv = m.curv[i]
+        if abs(cv) > 1 / 120.0 and rng.random() < 0.35:
+            side_sign = -1.0 if cv > 0 else 1.0   # outside of the corner
+            # No tyre wall at the foot of a cliff or on the lip of a drop.
+            if (m.side_r[i] if side_sign > 0 else m.side_l[i]) != 0:
+                continue
+            spot = beside(m, i, (m.w[i] / 2 + 5.0) * side_sign)
+            if spot:
+                props["tyres"].append(spot)
+    for i in range(0, m.n, 40):
         if rng.random() < 0.5:
             continue
-        side = 1.0 if rng.random() < 0.5 else -1.0
-        off = width_main[i] / 2 + 8.0
-        px = p_main[i, 0] + r_main[i, 0] * off * side
-        pz = p_main[i, 2] + r_main[i, 2] * off * side
-        j_, i_ = int(round(pz + (FINE - 1) / 2)), int(round(px + (FINE - 1) / 2))
-        if 0 <= i_ < FINE and 0 <= j_ < FINE:
-            yaw = math.atan2(t_main[i, 0], t_main[i, 2])
-            kind = "banner" if rng.random() < 0.6 else "scrapwall"
-            props[kind].append([float(px), float(h[j_, i_]), float(pz), 1.0, yaw])
+        side_sign = 1.0 if rng.random() < 0.5 else -1.0
+        if (m.side_r[i] if side_sign > 0 else m.side_l[i]) > 0:
+            continue
+        spot = beside(m, i, (m.w[i] / 2 + 8.0) * side_sign)
+        if spot:
+            props["banner" if rng.random() < 0.6 else "scrapwall"].append(spot)
     track["props"] = props
     with open(os.path.join(args.out, "track.json"), "w") as f:
         json.dump(track, f, separators=(",", ":"))
-    print("props:", {k: len(v) for k, v in props.items()})
+    print("props:", {key: len(v) for key, v in props.items()})
     print(f"height range {h.min():.1f} .. {h.max():.1f}")
 
+    # --- map -------------------------------------------------------------------------
+    ys, xs = np.gradient(h)
+    shade = np.clip(0.6 + (-xs * 0.7 - ys * 0.7) * 0.8, 0, 1)
+    hn = (h - h.min()) / (h.max() - h.min())
+    rgb = np.stack([0.75 * hn + 0.25, 0.55 * hn + 0.2, 0.35 * hn + 0.15], axis=-1) * shade[..., None]
+    rgb = rgb * (1 - road[..., None] * 0.7) + road[..., None] * np.array([1.0, 0.62, 0.3]) * 0.7
+    rgb = rgb * (1 - mudmask[..., None] * 0.6) + mudmask[..., None] * np.array([0.2, 0.15, 0.1]) * 0.6
+    for wdef in water_out:
+        cx, _, cz = wdef["center"]
+        pool = (np.sqrt((gx - cx) ** 2 + (gz - cz) ** 2) < wdef["radius"]) & (h < wdef["center"][1])
+        rgb[pool] = rgb[pool] * 0.4 + np.array([0.25, 0.4, 0.5]) * 0.6
+    img = Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8), "RGB")
+    # Start line marker.
+    sx, sz = main_line.p[0, 0] + (FINE - 1) / 2, main_line.p[0, 2] + (FINE - 1) / 2
+    from PIL import ImageDraw
+    ImageDraw.Draw(img).ellipse([sx - 12, sz - 12, sx + 12, sz + 12], outline=(255, 255, 255), width=4)
+    img.resize((768, 768), Image.BICUBIC).save(os.path.join(args.out, "map.png"))
     if args.preview:
-        ys, xs = np.gradient(h)
-        shade = np.clip(0.6 + (-xs * 0.7 - ys * 0.7) * 0.8, 0, 1)
-        hn = (h - h.min()) / (h.max() - h.min())
-        rgb = np.stack([0.75 * hn + 0.25, 0.55 * hn + 0.2, 0.35 * hn + 0.15], axis=-1) * shade[..., None]
-        rgb = rgb * (1 - road[..., None] * 0.5) + road[..., None] * np.array([0.9, 0.5, 0.25]) * 0.5
-        rgb = rgb * (1 - mudmask[..., None] * 0.6) + mudmask[..., None] * np.array([0.2, 0.15, 0.1]) * 0.6
-        img = Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8), "RGB")
         img.save(args.preview)
         print("preview:", args.preview)
 

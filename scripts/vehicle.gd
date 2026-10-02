@@ -74,6 +74,7 @@ var reset_query: Callable
 var _anchor := Vector3.INF   ## where it's parked (see _hold_still), INF when rolling
 var _ghost := 0.0
 var _tyre_drag := 0.0
+var _last_air := 0.0   ## how long the last flight was; counts down once landed
 var _reset_quiet := 0.0
 
 var _visual: Node3D
@@ -431,6 +432,10 @@ func _suspension(delta: float, drive: float, brake: float, handbrake: bool) -> v
 		surface = best
 	if grounded and not was_grounded and airtime > 0.25:
 		landed.emit(maxf(-_prev_vel.y, 0.0))
+	if not grounded:
+		_last_air = airtime + delta
+	elif airtime == 0.0:
+		_last_air = maxf(_last_air - delta, 0.0) if _last_air < 0.3 else _last_air - delta
 	airtime = 0.0 if grounded else airtime + delta
 
 
@@ -630,6 +635,8 @@ func _check_crash(vel: Vector3, delta: float) -> void:
 		# Ploughing through tyres: scrub off speed, but it's a soft landing, not a wreck.
 		_tyre_drag = 0.6
 	if not is_wrecked and eff > def.crash_dv and not soft:
+		if OS.has_environment("DR_CRASH_LOG"):
+			print("  CRASH %s %s dv=(%.0f %.0f %.0f) eff=%.0f speed=%.0f air=%.2f hit=%s up=%.2f at %s" % [racer_name, def.id, dv.x, dv.y, dv.z, eff, _prev_vel.length(), _last_air, _contact_kind(), global_basis.y.y, global_position.snapped(Vector3.ONE)])
 		wreck("crash")
 
 

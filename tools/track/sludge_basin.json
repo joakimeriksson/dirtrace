@@ -1,0 +1,287 @@
+{
+ "id": "sludge",
+ "name": "Sludge Basin",
+ "order": 3,
+ "seed": 77,
+ "laps": 3,
+ "blurb": "Down in the bowl where the water collects. Banked dune turns, the mudpool that swallows bikes, a dry bench for those who can find it, and a dune jump line home.",
+ "_comment": "Control points are [x, z, y, width] in metres; the loop closes from the last back to the first, and the race runs in the order of the points. See tools/track/bake_track.py for the feature types.",
+ "terrain": {
+  "style": "basin",
+  "floor": 8,
+  "bowl": 40,
+  "conform": 0.8,
+  "ring_start": 620,
+  "ring_height": 70,
+  "ring_relief": 120,
+  "detail": 0.5,
+  "props": 0.6
+ },
+ "env": {
+  "sun_elevation": 52,
+  "sun_azimuth": 150,
+  "sun_color": [
+   0.95,
+   0.9,
+   0.8
+  ],
+  "sun_energy": 1.5,
+  "ambient": 1.35,
+  "zenith": [
+   0.42,
+   0.44,
+   0.46
+  ],
+  "horizon": [
+   0.66,
+   0.62,
+   0.54
+  ],
+  "haze": [
+   0.56,
+   0.5,
+   0.42
+  ],
+  "fog_color": [
+   0.6,
+   0.55,
+   0.47
+  ],
+  "fog_density": 0.0013,
+  "exposure": 0.95,
+  "clouds": 1.0,
+  "strata_tint": [
+   0.62,
+   0.56,
+   0.46
+  ],
+  "tint_strength": 0.5,
+  "ground_tint": [
+   0.78,
+   0.76,
+   0.72
+  ],
+  "road_tint": [
+   0.62,
+   0.56,
+   0.5
+  ]
+ },
+ "main": [
+  [
+   -240,
+   400,
+   30,
+   30
+  ],
+  [
+   -40,
+   420,
+   30,
+   30
+  ],
+  [
+   170,
+   390,
+   28,
+   28
+  ],
+  [
+   340,
+   280,
+   25,
+   26
+  ],
+  [
+   420,
+   110,
+   21,
+   26
+  ],
+  [
+   390,
+   -80,
+   17,
+   28
+  ],
+  [
+   270,
+   -220,
+   13,
+   30
+  ],
+  [
+   100,
+   -265,
+   11,
+   34
+  ],
+  [
+   -40,
+   -185,
+   11,
+   34
+  ],
+  [
+   -120,
+   -40,
+   13,
+   30
+  ],
+  [
+   -250,
+   20,
+   13,
+   28
+  ],
+  [
+   -400,
+   -30,
+   17,
+   26
+  ],
+  [
+   -505,
+   90,
+   23,
+   25
+  ],
+  [
+   -520,
+   250,
+   28,
+   25
+  ],
+  [
+   -420,
+   370,
+   30,
+   28
+  ]
+ ],
+ "branches": [
+  {
+   "name": "Dry Bench",
+   "kind": "rock",
+   "from": 5.55,
+   "to": 8.45,
+   "surface": "rock",
+   "points": [
+    [
+     300,
+     -320,
+     24,
+     16
+    ],
+    [
+     130,
+     -370,
+     27,
+     15
+    ],
+    [
+     -50,
+     -330,
+     25,
+     15
+    ],
+    [
+     -110,
+     -230,
+     19,
+     16
+    ]
+   ],
+   "features": [
+    {
+     "type": "crest",
+     "at": 0.45,
+     "length": 40,
+     "height": 1.5
+    }
+   ]
+  },
+  {
+   "name": "Dune Line",
+   "kind": "jump",
+   "from": 11.15,
+   "to": 13.3,
+   "points": [
+    [
+     -405,
+     100,
+     24,
+     16
+    ],
+    [
+     -415,
+     240,
+     30,
+     16
+    ]
+   ],
+   "features": [
+    {
+     "type": "table",
+     "at": 0.33,
+     "height": 1.7,
+     "up": 20,
+     "top": 10,
+     "down": 34
+    },
+    {
+     "type": "table",
+     "at": 0.7,
+     "height": 1.4,
+     "up": 18,
+     "top": 9,
+     "down": 30
+    }
+   ]
+  }
+ ],
+ "features": [
+  {
+   "type": "table",
+   "at": 2.1,
+   "height": 1.8,
+   "up": 20,
+   "top": 10,
+   "down": 28
+  },
+  {
+   "type": "mud",
+   "from": 5.3,
+   "to": 10.6
+  },
+  {
+   "type": "water",
+   "at": 7.1,
+   "length": 70,
+   "depth": 0.8
+  },
+  {
+   "type": "water",
+   "at": 9.5,
+   "length": 40,
+   "depth": 0.6
+  },
+  {
+   "type": "ridge",
+   "from": 10.9,
+   "to": 12.6,
+   "drop": 12
+  },
+  {
+   "type": "whoops",
+   "from": 12.2,
+   "to": 13.1,
+   "amplitude": 0.8,
+   "wavelength": 24
+  },
+  {
+   "type": "start",
+   "at": 0.0
+  }
+ ]
+}

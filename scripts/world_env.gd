@@ -1,21 +1,33 @@
 class_name WorldEnv
 extends RefCounted
 
-## The look of the desert: dusty sky, low warm sun with long shadows, ochre haze.
+## The look of a track: sky, sun and haze. The defaults are Rustback Ridge's (dusty sky, low
+## warm sun with long shadows, ochre haze); a track's `env` (from its JSON) overrides them.
 
-static func build(parent: Node) -> void:
+static func _color(look: Dictionary, key: String, fallback: Color) -> Color:
+	if look.has(key):
+		var c: Array = look[key]
+		return Color(c[0], c[1], c[2])
+	return fallback
+
+
+static func build(parent: Node, look: Dictionary = {}) -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ShaderMaterial.new()
 	sky_mat.shader = load("res://shaders/desert_sky.gdshader")
 	sky.sky_material = sky_mat
+	for key in ["zenith", "horizon", "haze"]:
+		if look.has(key):
+			sky_mat.set_shader_parameter(key, _color(look, key, Color.WHITE))
+	sky_mat.set_shader_parameter("overcast", float(look.get("clouds", 0.0)))
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.9
+	env.ambient_light_energy = float(look.get("ambient", 0.9))
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = float(look.get("exposure", 1.0))
 	env.tonemap_white = 6.0
 	env.ssao_enabled = true
 	env.ssao_radius = 1.5
@@ -26,10 +38,10 @@ static func build(parent: Node) -> void:
 	env.glow_hdr_threshold = 1.2
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = Color(0.86, 0.66, 0.48)
+	env.fog_light_color = _color(look, "fog_color", Color(0.86, 0.66, 0.48))
 	env.fog_light_energy = 1.0
 	env.fog_sun_scatter = 0.35
-	env.fog_density = 0.00045
+	env.fog_density = float(look.get("fog_density", 0.00045))
 	env.fog_aerial_perspective = 0.5
 	env.fog_sky_affect = 0.25
 	env.fog_height = 30.0
@@ -42,9 +54,9 @@ static func build(parent: Node) -> void:
 	parent.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.light_color = Color(1.0, 0.86, 0.68)
-	sun.light_energy = 2.4
-	sun.rotation_degrees = Vector3(-24.0, -125.0, 0.0)
+	sun.light_color = _color(look, "sun_color", Color(1.0, 0.86, 0.68))
+	sun.light_energy = float(look.get("sun_energy", 2.4))
+	sun.rotation_degrees = Vector3(-float(look.get("sun_elevation", 24.0)), float(look.get("sun_azimuth", -125.0)), 0.0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 450.0

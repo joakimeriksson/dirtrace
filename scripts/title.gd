@@ -24,16 +24,22 @@ var _class: Label
 var _blurb: Label
 var _stats: Control
 var _spot: Transform3D
+enum { LOGO, TRACKS, GARAGE }
+var _mode := LOGO
+var _track_index := 0
+var _track_info := {}
+var _map: TextureRect
 
 
 func _ready() -> void:
 	# Everything here is moved per frame, not per physics tick.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	track = Track.load_from(Race.TRACK_DIR)
-	WorldEnv.build(self)
+	track = Track.load_from(Game.track_dir())
+	WorldEnv.build(self, track.env)
 	terrain = Terrain.new()
 	add_child(terrain)
-	terrain.load_track(Race.TRACK_DIR, track.info)
+	terrain.load_track(Game.track_dir(), track.info)
+	_track_index = maxi(Game.TRACKS.find(Game.track_id), 0)
 	var scenery := Scenery.new()
 	add_child(scenery)
 	_build_scenery(scenery)
@@ -52,6 +58,8 @@ func _ready() -> void:
 	if OS.has_environment("DR_GARAGE") or Game.open_garage:
 		Game.open_garage = false
 		_set_garage(true)
+	elif OS.has_environment("DR_TRACKS"):
+		_set_mode(TRACKS)
 	if Game.autopilot():
 		Game.start_race.call_deferred(Game.vehicle_id)
 
@@ -117,18 +125,51 @@ func _build_ui() -> void:
 	_stats.size = Vector2(560, 220)
 	_stats.draw.connect(_draw_stats)
 	_ui.add_child(_stats)
-	_set_garage(false)
+	_map = TextureRect.new()
+	_map.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_map.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	preload("res://scripts/hud.gd").pin(_map, Vector2(1, 0.5), Vector2(-760, -330), Vector2(660, 660))
+	_ui.add_child(_map)
+	var frame := ReferenceRect.new()
+	frame.border_color = RUST
+	frame.border_width = 6.0
+	frame.editor_only = false
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_map.add_child(frame)
+	_set_mode(LOGO)
+
+
+## The three screens: the logo, the track list, the garage.
+func _set_mode(mode: int) -> void:
+	_mode = mode
+	_garage = mode == GARAGE
+	_logo.visible = mode == LOGO
+	_tag.visible = mode == LOGO
+	_name.visible = mode != LOGO
+	_class.visible = mode != LOGO
+	_blurb.visible = mode != LOGO
+	_stats.visible = mode == GARAGE
+	_map.visible = mode == TRACKS
+	_press.text = ["PRESS ENTER / ✕", "◀ ▶ TRACK   ·   ENTER / ✕ CHOOSE   ·   ESC BACK", "◀ ▶ VEHICLE   ·   ENTER / ✕ RACE   ·   ESC TRACKS"][mode]
+	if mode == TRACKS:
+		_show_track()
+	elif mode == GARAGE:
+		_show_vehicle()
 
 
 func _set_garage(on: bool) -> void:
-	_garage = on
-	_logo.visible = not on
-	_name.visible = on
-	_class.visible = on
-	_blurb.visible = on
-	_stats.visible = on
-	_press.text = "◀ ▶ CHOOSE   ·   ENTER / ✕ RACE   ·   ESC BACK" if on else "PRESS ENTER / ✕"
-	_tag.visible = not on
+	_set_mode(GARAGE if on else LOGO)
+
+
+func _show_track() -> void:
+	var id: String = Game.TRACKS[_track_index]
+	if not _track_info.has(id):
+		_track_info[id] = JSON.parse_string(FileAccess.get_file_as_string(Game.track_dir(id).path_join("track.json")))
+	var info: Dictionary = _track_info[id]
+	_name.text = String(info.name).to_upper()
+	_class.text = "TRACK %d OF %d   ·   %.1f KM   ·   %d LAPS   ·   %d ROUTES" % [_track_index + 1, Game.TRACKS.size(), float(info.get("length", 0)) / 1000.0, int(info.get("laps", 3)), 1 + (info.get("branches", []) as Array).size()]
+	_blurb.text = info.get("blurb", "")
+	_map.texture = load(Game.track_dir(id).path_join("map.png"))
 
 
 func _show_vehicle() -> void:
@@ -191,9 +232,27 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _garage:
+	if _mode == LOGO:
 		if event.is_action_pressed("ui_accept"):
-			_set_garage(true)
+			_set_mode(TRACKS)
+		return
+	if _mode == TRACKS:
+		if event.is_action_pressed("ui_left") or event.is_action_pressed("steer_left"):
+			_track_index = posmod(_track_index - 1, Game.TRACKS.size())
+			_show_track()
+		elif event.is_action_pressed("ui_right") or event.is_action_pressed("steer_right"):
+			_track_index = posmod(_track_index + 1, Game.TRACKS.size())
+			_show_track()
+		elif event.is_action_pressed("ui_accept"):
+			var id: String = Game.TRACKS[_track_index]
+			if id == Game.track_id:
+				_set_mode(GARAGE)
+			else:
+				# Another track: load its world behind the garage.
+				Game.track_id = id
+				Game.to_garage()
+		elif event.is_action_pressed("ui_cancel"):
+			_set_mode(LOGO)
 		return
 	if event.is_action_pressed("ui_left") or event.is_action_pressed("steer_left"):
 		_index = posmod(_index - 1, VehicleDefs.ALL.size())
@@ -204,4 +263,4 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_accept"):
 		Game.start_race(VehicleDefs.ALL[_index].id)
 	elif event.is_action_pressed("ui_cancel"):
-		_set_garage(false)
+		_set_mode(TRACKS)

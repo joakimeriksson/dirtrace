@@ -23,6 +23,8 @@ instance uniform float morph = 0.0;
 instance uniform vec4 hole = vec4(1.0, 1.0, -1.0, -1.0);
 uniform vec3 strata_tint : source_color = vec3(0.86, 0.6, 0.44);
 uniform float tint_strength = 0.35;
+uniform vec3 ground_tint : source_color = vec3(1.0);   // per-track colour casts
+uniform vec3 road_tint : source_color = vec3(1.0);
 
 varying vec3 world_pos;
 varying float fine_weight;
@@ -223,6 +225,7 @@ void fragment() {
 	// Macro tint so distant ground isn't a uniform wash.
 	col.rgb *= mix(vec3(0.82, 0.78, 0.74), vec3(1.08, 1.0, 0.92), m);
 	col.rgb = mix(col.rgb, col.rgb * strata_tint * 1.3, tint_strength * (1.0 - road) * 0.5);
+	col.rgb *= mix(ground_tint, road_tint, road);
 	// Far away, ease off the high-frequency detail (it aliases) toward the macro colour.
 	float far_fade = smoothstep(400.0, 1600.0, dist);
 	col.rgb = mix(col.rgb, vec3(0.62, 0.45, 0.33) * (0.8 + 0.4 * m), far_fade * 0.6);

@@ -7,7 +7,6 @@ extends Node3D
 
 signal finished(results: Array)
 
-const TRACK_DIR := "res://tracks/rustback"
 const RIVALS := [
 	["CROW", "bike", Color(0.12, 0.12, 0.13)],
 	["IRON WIDOW", "rig", Color(0.45, 0.12, 0.08)],
@@ -41,12 +40,13 @@ var _after_finish := 0.0
 
 
 func _ready() -> void:
-	track = Track.load_from(TRACK_DIR)
+	var dir := Game.track_dir()
+	track = Track.load_from(dir)
 	_build_environment()
 	terrain = Terrain.new()
 	terrain.name = "Terrain"
 	add_child(terrain)
-	terrain.load_track(TRACK_DIR, track.info)
+	terrain.load_track(dir, track.info)
 	_build_water()
 	var scenery := Scenery.new()
 	scenery.name = "Scenery"
@@ -77,7 +77,7 @@ func _ready() -> void:
 
 
 func _build_environment() -> void:
-	WorldEnv.build(self)
+	WorldEnv.build(self, track.env)
 
 
 func _build_water() -> void:
@@ -182,8 +182,8 @@ func _respawn_for(v: Vehicle) -> Transform3D:
 	if race_time - float(last[0]) < 25.0 and absi(int(st.main) - int(last[1])) < 30:
 		shift = 35
 	var back := st.duplicate()
-	if back.get("branch", false):
-		back.index = clampi(int(st.index) + shift, 0, track.branch.size() - 1)
+	if int(back.get("branch", -1)) >= 0:
+		back.index = clampi(int(st.index) + shift, 0, track.line_of(st).size() - 1)
 	else:
 		back.index = track.main.at(int(st.index) + shift)
 	_respawns[v] = [race_time, int(st.main) + maxi(shift, 0)]
@@ -298,7 +298,7 @@ func _autopilot_log(delta: float) -> void:
 		var parts := []
 		for v in standings():
 			var st: Dictionary = _state[v]
-			parts.append("%s[%s L%d %.2f %s%dkmh%s]" % [v.racer_name.substr(0, 6), v.def.id, _laps[v], v.progress, "B" if st.get("branch", false) else "", int(absf(v.speed) * 3.6), " W" if v.is_wrecked else ""])
+			parts.append("%s[%s L%d %.2f %s%dkmh%s]" % [v.racer_name.substr(0, 6), v.def.id, _laps[v], v.progress, "B" if int(st.get("branch", -1)) >= 0 else "", int(absf(v.speed) * 3.6), " W" if v.is_wrecked else ""])
 		print("t=%.0f fps=%d " % [race_time, Engine.get_frames_per_second()], " ".join(parts))
 	var watch := OS.get_environment("DR_WATCH")
 	if watch != "" and started and fmod(race_time, 0.5) < delta:
@@ -321,9 +321,10 @@ func _autopilot_log(delta: float) -> void:
 					hits.append("%s@%.2f" % [hh.collider.name, hh.position.y])
 					excl.append(hh.rid)
 				print("    rays: ", hits, " terrain_h=", terrain.height_at(v.global_position.x, v.global_position.z))
-				print("  %s idx=%d%s lat=%.1f spd=%.1f thr=%.1f brk=%.1f str=%.2f up=%.2f gnd=%d surf=%d slip=%.2f wheels=%s pos=%s" % [v.racer_name, st.index, "B" if st.get("branch", false) else "", lat, v.speed, v.throttle_in, v.brake_in, v.steer_in, up.y, v.wheels_on_ground, v.surface, v.slip, " ".join(ws), v.global_position.snapped(Vector3.ONE * 0.1)])
+				print("  %s idx=%d%s lat=%.1f spd=%.1f thr=%.1f brk=%.1f str=%.2f up=%.2f gnd=%d surf=%d slip=%.2f wheels=%s pos=%s" % [v.racer_name, st.index, "B" if int(st.get("branch", -1)) >= 0 else "", lat, v.speed, v.throttle_in, v.brake_in, v.steer_in, up.y, v.wheels_on_ground, v.surface, v.slip, " ".join(ws), v.global_position.snapped(Vector3.ONE * 0.1)])
 	var quit_after := float(OS.get_environment("DR_QUIT_AFTER")) if OS.has_environment("DR_QUIT_AFTER") else 0.0
-	if quit_after > 0.0 and race_time > quit_after:
+	# The race clock stops at the finish, so also quit a little after the results are up.
+	if quit_after > 0.0 and (race_time > quit_after or (over and _after_finish > 30.0)):
 		get_tree().quit()
 
 

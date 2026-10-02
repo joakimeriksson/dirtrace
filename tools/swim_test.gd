@@ -12,10 +12,10 @@ var _wait := 0
 
 func _ready() -> void:
 	WorldEnv.build(self)
-	var track := Track.load_from(Race.TRACK_DIR)
+	var track := Track.load_from(Game.track_dir())
 	terrain = Terrain.new()
 	add_child(terrain)
-	terrain.load_track(Race.TRACK_DIR, track.info)
+	terrain.load_track(Game.track_dir(), track.info)
 	cam = Camera3D.new()
 	cam.far = 6000.0
 	cam.fov = 50.0

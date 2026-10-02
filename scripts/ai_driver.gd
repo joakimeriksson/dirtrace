@@ -16,7 +16,14 @@ var _stuck := 0.0
 var _lost := 0.0
 var _reverse := 0.0
 var _choice_lap := -1
-var _go_branch := false
+var _take: Array[bool] = []
+## How much each class likes each kind of branch (chance of taking it).
+const LIKES := {
+	"rock": {"bike": 0.75, "buggy": 0.6, "rig": 0.2},
+	"ledge": {"bike": 0.8, "buggy": 0.5, "rig": 0.05},
+	"jump": {"bike": 0.8, "buggy": 0.7, "rig": 0.3},
+	"mud": {"bike": 0.1, "buggy": 0.4, "rig": 0.85},
+}
 var _wobble := 0.0
 @onready var vehicle: Vehicle = get_parent()
 
@@ -30,6 +37,27 @@ func setup(p_race: Node, p_skill: float, p_lane: float) -> void:
 	_wobble = randf() * 100.0
 
 
+## The corner radius `j` samples along the way this driver is going: onto a branch it means
+## to take, or back onto the main loop past the end of the branch it's on.
+func _radius_ahead(track: Track, state: Dictionary, j: int) -> float:
+	var on: int = state.get("branch", -1)
+	if on >= 0:
+		var br := track.branches[on]
+		if j < br.size():
+			return br.radius[j]
+		return track.main.radius[track.main.at(br.to + j - br.size())]
+	var n := track.main.size()
+	var i: int = state.index
+	for b in track.branches.size():
+		var br := track.branches[b]
+		var to_fork := posmod(br.from - i, n)
+		if _take[b] and j - i >= to_fork and to_fork < n / 2:
+			var bj := j - i - to_fork
+			if bj < br.size():
+				return br.radius[bj]
+	return track.main.radius[track.main.at(j)]
+
+
 func _physics_process(delta: float) -> void:
 	if race == null or vehicle.is_wrecked:
 		return
@@ -39,24 +67,29 @@ func _physics_process(delta: float) -> void:
 		return
 	var line := track.line_of(state)
 	var i: int = state.index
-	# Decide on the branch once per lap, a little before it.
+	# Decide on each branch once per lap. Classes have tastes: bikes and buggies like the
+	# rocky and narrow lines, rigs would rather plough through the mud.
 	var lap: int = race.lap_of(vehicle)
 	if lap != _choice_lap:
 		_choice_lap = lap
-		_go_branch = randf() < takes_branch
+		_take.clear()
+		for br in track.branches:
+			var liking: float = LIKES.get(br.kind, {}).get(vehicle.def.id, 0.5)
+			_take.append(randf() < lerpf(liking, takes_branch, 0.3))
 	var speed := maxf(vehicle.speed, 0.0)
 	var ahead := int((7.0 + speed * 0.45) / track.step)
 	var target_line := line
 	var ti := i + ahead
-	var on_branch: bool = state.get("branch", false)
-	if not on_branch and track.branch and _go_branch:
-		var to_fork := posmod(track.branch_from - i, track.main.size())
-		if to_fork < ahead:
-			target_line = track.branch
-			ti = ahead - to_fork
-	elif on_branch and ti >= line.size():
+	var on_branch: int = state.get("branch", -1)
+	if on_branch < 0:
+		for k in track.branches.size():
+			var to_fork := posmod(track.branches[k].from - i, track.main.size())
+			if _take[k] and to_fork < ahead:
+				target_line = track.branches[k]
+				ti = ahead - to_fork
+	elif ti >= line.size():
 		target_line = track.main
-		ti = track.branch_to + (ti - line.size())
+		ti = line.to + (ti - line.size())
 	ti = target_line.at(ti)
 	_wobble += delta * 0.3
 	var offset := lane + sin(_wobble) * 1.5
@@ -75,8 +108,7 @@ func _physics_process(delta: float) -> void:
 	var allowed := INF
 	var reach := int((speed * 2.0 + 20.0) / track.step)
 	for k in range(0, reach, 2):
-		var li := line.at(i + k)
-		var r: float = line.radius[li]
+		var r := _radius_ahead(track, state, i + k)
 		var corner := sqrt(grip * g * r)
 		allowed = minf(allowed, sqrt(corner * corner + 2.0 * 9.0 * k * track.step))
 	var top: float = vehicle.def.top_speed * (0.86 + 0.14 * skill)

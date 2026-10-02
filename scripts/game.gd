@@ -6,6 +6,10 @@ extends Node
 const TITLE := "DIRTRACE"
 const LAPS := 3
 
+## The tracks, in menu order (folders under res://tracks, baked by tools/track/bake_track.py).
+const TRACKS := ["rustback", "thunderhead", "sludge"]
+
+var track_id := "rustback"
 var vehicle_id := "buggy"
 var paint_index := 0
 var attract := false
@@ -17,6 +21,8 @@ func _ready() -> void:
 	for id in Input.get_connected_joypads():
 		_log_pad(id, true)
 	Input.joy_connection_changed.connect(_log_pad)
+	if OS.has_environment("DR_TRACK"):
+		track_id = OS.get_environment("DR_TRACK")
 	if OS.has_environment("DR_VEHICLE"):
 		vehicle_id = OS.get_environment("DR_VEHICLE")
 
@@ -51,6 +57,10 @@ func _input(event: InputEvent) -> void:
 			if not String(a).begins_with("ui_text") and event.is_action(a):
 				actions.append(a)
 		print("Pad button %d -> %s" % [event.button_index, actions])
+
+
+func track_dir(id := "") -> String:
+	return "res://tracks/" + (track_id if id == "" else id)
 
 
 func start_race(id: String) -> void:
