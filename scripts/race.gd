@@ -72,6 +72,8 @@ func _ready() -> void:
 	Music.set_playlist(Music.RACE)
 	if Game.demo():
 		_demo_setup()
+	else:
+		_mark_player()
 
 
 func _build_environment() -> void:
@@ -204,6 +206,27 @@ func _physics_process(delta: float) -> void:
 			_end_race()
 
 
+## A big "YOU" over your vehicle on the grid and for the first seconds of the race, so you
+## know which of the eight is yours.
+func _mark_player() -> void:
+	var tag := Label3D.new()
+	tag.text = "▼ YOU ▼"
+	tag.font = preload("res://assets/fonts/BlackOpsOne-Regular.ttf")
+	tag.font_size = 96
+	tag.pixel_size = 0.012
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.modulate = Color(0.95, 0.5, 0.15)
+	tag.outline_modulate = Color(0.08, 0.05, 0.03)
+	tag.outline_size = 18
+	tag.position = Vector3.UP * (player.def.box.y + 1.8)
+	player.add_child(tag)
+	var tw := tag.create_tween()
+	tw.tween_interval(_countdown + 6.0)
+	tw.tween_property(tag, "modulate:a", 0.0, 1.0)
+	tw.tween_callback(tag.queue_free)
+
+
 var _demo_t := 0.0
 var _demo_i := 0
 var _demo_label: Label
@@ -242,7 +265,7 @@ func _demo_show() -> void:
 	var v: Vehicle = vehicles[_demo_i]
 	camera.set_target(v)
 	Music.attach_ship(v)
-	_demo_label.text = "%s  ·  %s  ·  %s" % [v.racer_name, v.def.name, v.def["class"].to_upper()]
+	_demo_label.text = "DEMO  ·  watching %s (%s)  ·  press ✕ / ENTER to play" % [v.racer_name, v.def.name]
 
 
 var _log_t := 0.0
@@ -357,23 +380,42 @@ func _end_race() -> void:
 
 
 func _on_wrecked(reason: String, v: Vehicle) -> void:
-	if Game.autopilot():
+	if Game.autopilot() and not Game.demo():
 		print("  WRECK %s (%s) %s at main %d" % [v.racer_name, v.def.id, reason, _state[v].main])
-	var big := reason == "overheat"
+	var size: float = {"overheat": 1.6, "flipped": 0.6}.get(reason, 1.0)
+	var where := v.husk.global_position if v.husk else v.global_position
 	var explosion := preload("res://scripts/explosion.gd").new()
 	add_child(explosion)
-	explosion.global_position = v.global_position
-	explosion.burst(v, big)
-	var where := v.global_position
+	explosion.burst(where, size)
+	var watched := v == camera.target
+	var sound := "wreck" if reason == "overheat" else "explosion"
 	if v == player:
-		Sfx.play("wreck" if big else "explosion", 1.0, 0.0)
-		camera.shake(1.4)
+		Sfx.play(sound, 1.0, 0.0)
 		hud.wrecked(reason)
 	else:
-		Sfx.play_at("wreck" if big else "explosion", where, 1.0, 0.0, 40.0)
+		Sfx.play_at(sound, where, 1.0, 0.0, 40.0)
+	if watched:
+		_slow_motion()
 	# Bits of the car coming back down a moment later.
 	get_tree().create_timer(0.35).timeout.connect(func():
-		Sfx.play_at("debris", where, 1.0, 0.0 if v == player else -4.0, 25.0, 1.0 if big else 0.7, v == player))
+		Sfx.play_at("debris", where, 1.0, 0.0 if watched else -4.0, 25.0, 1.0 if size > 1.0 else 0.7, watched))
+
+
+var _slowmo: Tween
+
+
+## The crash you're watching plays out in slow motion for a moment.
+func _slow_motion() -> void:
+	if _slowmo and _slowmo.is_valid():
+		_slowmo.kill()
+	Engine.time_scale = 0.3
+	_slowmo = create_tween().set_ignore_time_scale(true)
+	_slowmo.tween_interval(0.7)
+	_slowmo.tween_method(func(t: float): Engine.time_scale = t, 0.3, 1.0, 0.9)
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 
 
 func _on_landed(impact: float, v: Vehicle) -> void:
@@ -417,6 +459,12 @@ func _on_hit(strength: float, v: Vehicle) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if Game.demo():
+		# Nobody drives in the demo: any button takes you to the garage to pick a vehicle.
+		if (event is InputEventKey or event is InputEventJoypadButton) and event.is_pressed():
+			Game.stop_demo()
+			Game.to_garage()
+		return
 	if event.is_action_pressed("pause") and not over:
 		var menu := preload("res://scripts/pause_menu.gd").new()
 		add_child(menu)

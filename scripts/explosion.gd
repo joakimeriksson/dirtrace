@@ -1,117 +1,200 @@
 extends Node3D
 
-## A wreck: fireball, black smoke, a shower of sparks and a few chunks of metal flung out,
-## with a flash of light. Frees itself when done.
+## The bang when a vehicle wrecks: a white flash, a fireball rolling up into black smoke, a
+## shockwave ring and a ground-hugging ring of dust, embers raining down, and a push that
+## shoves nearby wreckage and rivals. `size` 1 is a crash, 1.6 a blown engine, 0.6 a rollover.
+## Frees itself when done (the wreckage lives on in Debris).
 
-const LIFE := 7.0
+const LIFE := 9.0
+
+var size := 1.0
 
 
-func burst(vehicle: Vehicle, big: bool) -> void:
-	var scale_k := 1.6 if big else 1.0
-	_fireball(scale_k)
-	_smoke(scale_k)
-	_sparks(scale_k)
-	_debris(vehicle, 6 if big else 4)
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.6, 0.25)
-	light.light_energy = 14.0 * scale_k
-	light.omni_range = 30.0 * scale_k
-	light.position = Vector3.UP * 1.5
-	add_child(light)
-	var tw := create_tween()
-	tw.tween_property(light, "light_energy", 0.0, 0.9)
+func burst(at: Vector3, p_size: float) -> void:
+	size = p_size
+	global_position = at
+	_flash()
+	_fireball()
+	_smoke()
+	_embers()
+	_shockwave()
+	_dust_ring()
+	_push(at)
+	var cam := get_viewport().get_camera_3d()
+	if cam and cam.has_method("shake"):
+		var d := cam.global_position.distance_to(at)
+		cam.shake(clampf(1.4 - d / 45.0, 0.0, 1.4) * size)
 	get_tree().create_timer(LIFE).timeout.connect(queue_free)
 
 
-func _emitter(amount: int, life: float, mesh: Mesh, mat: ParticleProcessMaterial) -> GPUParticles3D:
+func _flash() -> void:
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.7, 0.35)
+	light.light_energy = 18.0 * size
+	light.omni_range = 34.0 * size
+	light.position = Vector3.UP * 2.0
+	light.shadow_enabled = true
+	add_child(light)
+	var tw := create_tween()
+	tw.tween_property(light, "light_energy", 4.0 * size, 0.15)
+	tw.tween_property(light, "light_energy", 0.0, 1.2)
+	# The white-hot core, one frame of glare.
+	var core := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE * 9.0 * size
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = FxLib.puff_texture()
+	m.albedo_color = Color(3.0, 2.6, 2.0, 1.0)
+	m.no_depth_test = true
+	q.material = m
+	core.mesh = q
+	core.position = Vector3.UP * 1.5
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(core)
+	var tw2 := create_tween()
+	tw2.tween_property(m, "albedo_color:a", 0.0, 0.25)
+	tw2.tween_callback(core.queue_free)
+
+
+func _emitter(amount: int, life: float, mesh: Mesh, mat: ParticleProcessMaterial, explosiveness := 0.92) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	p.amount = amount
 	p.lifetime = life
 	p.one_shot = true
-	p.explosiveness = 0.92
+	p.explosiveness = explosiveness
 	p.process_material = mat
 	p.draw_pass_1 = mesh
 	p.local_coords = false
-	p.visibility_aabb = AABB(Vector3(-30, -5, -30), Vector3(60, 60, 60))
+	p.visibility_aabb = AABB(Vector3(-40, -5, -40), Vector3(80, 70, 80))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 	p.emitting = true
 	return p
 
 
-func _fireball(k: float) -> void:
+func _fireball() -> void:
 	var m := ParticleProcessMaterial.new()
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	m.emission_sphere_radius = 1.2 * k
+	m.emission_sphere_radius = 1.4 * size
 	m.direction = Vector3.UP
-	m.spread = 80.0
-	m.initial_velocity_min = 3.0 * k
-	m.initial_velocity_max = 9.0 * k
-	m.gravity = Vector3(0, 2.0, 0)
+	m.spread = 75.0
+	m.initial_velocity_min = 3.0 * size
+	m.initial_velocity_max = 10.0 * size
+	m.gravity = Vector3(0, 4.0, 0)
 	m.damping_min = 4.0
-	m.damping_max = 6.0
+	m.damping_max = 7.0
 	m.scale_min = 1.0
-	m.scale_max = 2.0
-	m.scale_curve = FxLib.grow_curve(0.6, 1.8)
-	m.color_ramp = FxLib.ramp([Color(1, 0.95, 0.7, 1), Color(1, 0.55, 0.15, 0.9), Color(0.5, 0.12, 0.03, 0.5), Color(0.1, 0.05, 0.03, 0.0)], [0.0, 0.25, 0.6, 1.0])
-	_emitter(int(40 * k), 1.1, FxLib.quad(3.2 * k, "fire"), m)
+	m.scale_max = 2.2
+	m.scale_curve = FxLib.grow_curve(0.5, 2.0)
+	m.angle_min = 0.0
+	m.angle_max = 360.0
+	m.color_ramp = FxLib.ramp([Color(1, 0.95, 0.75, 1), Color(1, 0.6, 0.18, 0.95), Color(0.6, 0.15, 0.03, 0.6), Color(0.08, 0.04, 0.03, 0.0)], [0.0, 0.2, 0.55, 1.0])
+	_emitter(int(56 * size), 1.3, FxLib.quad(3.4 * size, "fire"), m)
 
 
-func _smoke(k: float) -> void:
+func _smoke() -> void:
 	var m := ParticleProcessMaterial.new()
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	m.emission_sphere_radius = 1.5 * k
+	m.emission_sphere_radius = 1.8 * size
 	m.direction = Vector3.UP
-	m.spread = 35.0
-	m.initial_velocity_min = 2.0
-	m.initial_velocity_max = 6.0 * k
-	m.gravity = Vector3(0.6, 1.5, 0)
+	m.spread = 30.0
+	m.initial_velocity_min = 3.0
+	m.initial_velocity_max = 8.0 * size
+	m.gravity = Vector3(0.8, 1.8, 0.2)
 	m.damping_min = 1.0
 	m.damping_max = 2.0
 	m.scale_min = 1.0
-	m.scale_max = 1.6
-	m.scale_curve = FxLib.grow_curve(0.5, 2.6)
+	m.scale_max = 1.8
+	m.scale_curve = FxLib.grow_curve(0.5, 3.2)
 	m.angle_min = 0.0
 	m.angle_max = 360.0
-	m.color_ramp = FxLib.ramp([Color(0.08, 0.07, 0.06, 0.0), Color(0.1, 0.09, 0.08, 0.85), Color(0.25, 0.22, 0.2, 0.0)], [0.0, 0.15, 1.0])
-	var p := _emitter(int(36 * k), 4.5, FxLib.quad(4.0 * k, "dust"), m)
-	p.explosiveness = 0.6
+	m.color_ramp = FxLib.ramp([Color(0.06, 0.05, 0.04, 0.0), Color(0.07, 0.06, 0.05, 0.9), Color(0.16, 0.14, 0.12, 0.6), Color(0.3, 0.27, 0.24, 0.0)], [0.0, 0.12, 0.5, 1.0])
+	_emitter(int(48 * size), 6.0, FxLib.quad(4.5 * size, "dust"), m, 0.55)
 
 
-func _sparks(k: float) -> void:
+func _embers() -> void:
 	var m := ParticleProcessMaterial.new()
 	m.direction = Vector3.UP
-	m.spread = 110.0
+	m.spread = 100.0
 	m.initial_velocity_min = 8.0
-	m.initial_velocity_max = 22.0
-	m.gravity = Vector3(0, -14, 0)
-	m.scale_min = 0.5
+	m.initial_velocity_max = 24.0 * size
+	m.gravity = Vector3(0, -9, 0)
+	m.damping_min = 0.4
+	m.damping_max = 1.0
+	m.scale_min = 0.4
 	m.scale_max = 1.0
-	m.color_ramp = FxLib.ramp([Color(1, 0.9, 0.5, 1), Color(1, 0.4, 0.1, 0.0)], [0.0, 1.0])
-	_emitter(int(60 * k), 1.4, FxLib.quad(0.25, "spark"), m)
+	m.color_ramp = FxLib.ramp([Color(1, 0.9, 0.5, 1), Color(1, 0.45, 0.1, 0.8), Color(0.6, 0.1, 0.0, 0.0)], [0.0, 0.5, 1.0])
+	_emitter(int(90 * size), 2.2, FxLib.quad(0.22, "spark"), m)
 
 
-func _debris(vehicle: Vehicle, count: int) -> void:
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = vehicle.paint.darkened(0.4)
-	metal.metallic = 0.6
-	metal.roughness = 0.7
-	for i in count:
-		var b := RigidBody3D.new()
-		b.collision_layer = 0
-		b.collision_mask = 1
-		b.mass = 20.0
-		var cs := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = Vector3(randf_range(0.3, 0.9), randf_range(0.08, 0.3), randf_range(0.3, 1.1))
-		cs.shape = box
-		b.add_child(cs)
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = box.size
-		mi.mesh = bm
-		mi.material_override = metal
-		b.add_child(mi)
-		add_child(b)
-		b.global_position = vehicle.global_position + Vector3(randf_range(-1, 1), 1.0, randf_range(-1, 1))
-		b.linear_velocity = vehicle.linear_velocity * 0.5 + Vector3(randf_range(-7, 7), randf_range(6, 14), randf_range(-7, 7))
-		b.angular_velocity = Vector3(randf_range(-10, 10), randf_range(-10, 10), randf_range(-10, 10))
+## A thin bright ring racing out across the ground.
+func _shockwave() -> void:
+	var ring := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.92
+	t.outer_radius = 1.0
+	t.rings = 48
+	t.ring_segments = 6
+	ring.mesh = t
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1.0, 0.75, 0.45, 0.8)
+	ring.material_override = m
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.position = Vector3.UP * 0.6
+	ring.scale = Vector3(1.0, 0.4, 1.0)
+	add_child(ring)
+	var tw := create_tween().set_parallel()
+	tw.tween_property(ring, "scale", Vector3(16.0, 2.0, 16.0) * size, 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.5)
+	tw.chain().tween_callback(ring.queue_free)
+
+
+## Dust thrown out low along the ground by the blast.
+func _dust_ring() -> void:
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	m.emission_ring_axis = Vector3.UP
+	m.emission_ring_radius = 1.5
+	m.emission_ring_inner_radius = 1.0
+	m.emission_ring_height = 0.3
+	m.direction = Vector3.UP
+	m.spread = 10.0
+	m.initial_velocity_min = 0.5
+	m.initial_velocity_max = 2.0
+	m.radial_velocity_min = 12.0 * size
+	m.radial_velocity_max = 20.0 * size
+	m.damping_min = 7.0
+	m.damping_max = 10.0
+	m.gravity = Vector3(0, 0.4, 0)
+	m.scale_curve = FxLib.grow_curve(0.8, 3.0)
+	m.angle_min = 0.0
+	m.angle_max = 360.0
+	m.color = Color(0.75, 0.55, 0.38)
+	m.color_ramp = FxLib.ramp([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0.0)], [0.0, 0.1, 1.0])
+	var p := _emitter(int(44 * size), 3.0, FxLib.quad(3.0 * size, "dust"), m, 1.0)
+	p.position = Vector3.UP * 0.4
+
+
+## Shove what's close: loose wreckage flies, rivals get rocked.
+func _push(at: Vector3) -> void:
+	var radius := 14.0 * size
+	for n in get_tree().get_nodes_in_group("debris") + get_tree().get_nodes_in_group("vehicles"):
+		var b := n as RigidBody3D
+		if b == null or b.freeze:
+			continue
+		var d := b.global_position - at
+		var dist := d.length()
+		if dist > radius or dist < 0.01:
+			continue
+		var falloff := 1.0 - dist / radius
+		var dv := (d / dist + Vector3.UP * 0.6).normalized() * falloff * (5.0 if b is Vehicle else 12.0) * size
+		b.apply_central_impulse(dv * b.mass)
+		if not b is Vehicle:
+			b.apply_torque_impulse(Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * b.mass * falloff * 2.0)

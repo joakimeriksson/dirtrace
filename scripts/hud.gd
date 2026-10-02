@@ -81,7 +81,7 @@ func setup(p_race: Race) -> void:
 		var help := _label(root, 20, BONE, false)
 		pin(help, Vector2(0, 1), Vector2(48, -60), Vector2(1400, 30))
 		help.modulate.a = 0.7
-		help.text = "W/S or R2/L2 drive  ·  A/D steer  ·  SHIFT / X boost  ·  SPACE / □ handbrake  ·  I/K lean  ·  R / △ reset  ·  C look back  ·  V camera"
+		help.text = "R2 / W gas  ·  L2 / S brake+reverse  ·  left stick / A D steer  ·  ✕ / SHIFT boost  ·  □ / SPACE handbrake  ·  △ / R reset  ·  L1 / C look back  ·  OPTIONS / ESC pause"
 
 
 ## Pin a control to a corner of the screen: `anchor` is (0..1, 0..1), `ofs` and `size` in pixels

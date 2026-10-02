@@ -326,3 +326,18 @@ def limb(name, a, b, r0, r1, role="leather"):
     obj.location = (a + b) / 2
     obj.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
     return [obj, ball(name + "_j0", r0, a, role), ball(name + "_j1", r1, b, role)]
+
+
+# Detachable parts: grouped here instead of into the body, each group exported as its own
+# object named part_<name>. In a crash the game knocks these off and throws them around.
+PARTS = {}
+
+
+def part(name, obj):
+    PARTS.setdefault(name, []).append(obj)
+    return obj
+
+
+def join_parts():
+    for name, objs in PARTS.items():
+        join("part_" + name, objs)

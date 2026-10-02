@@ -38,20 +38,20 @@ for k in range(5):
     body.append(box(f"fin{k}", (0.24, 0.22, 0.012), (0, 0.24 - k * 0.01, 0.6 + k * 0.035), "metal", rot=(math.radians(15), 0, 0), bev=0))
 body.append(cyl("clutch", 0.11, 0.05, (0.13, 0.08, 0.42), "chrome", rot=(0, math.pi / 2, 0), verts=20))
 # Expansion chamber: out the front, fat belly under the frame, up to a silencer by the seat.
-body.append(bent_tube("pipe_head", [(0, 0.32, 0.66), (0.05, 0.42, 0.58), (0.12, 0.38, 0.4)], 0.035, "rust"))
-body.append(bent_tube("pipe_belly", [(0.12, 0.38, 0.4), (0.16, 0.15, 0.32), (0.18, -0.15, 0.5), (0.18, -0.4, 0.78)], 0.065, "rust"))
-body.append(cyl("silencer", 0.06, 0.38, (0.18, -0.58, 0.86), "chrome", rot=(math.radians(-70), 0, 0), verts=14))
+part("pipe", bent_tube("pipe_head", [(0, 0.32, 0.66), (0.05, 0.42, 0.58), (0.12, 0.38, 0.4)], 0.035, "rust"))
+part("pipe", bent_tube("pipe_belly", [(0.12, 0.38, 0.4), (0.16, 0.15, 0.32), (0.18, -0.15, 0.5), (0.18, -0.4, 0.78)], 0.065, "rust"))
+part("pipe", cyl("silencer", 0.06, 0.38, (0.18, -0.58, 0.86), "chrome", rot=(math.radians(-70), 0, 0), verts=14))
 
 # Tank, seat, side plates, fenders.
 tank = box("tank", (0.3, 0.46, 0.22), (0, 0.2, 1.0), "paint", taper=(0.75, 0.9), bev=0.07)
-body.append(tank)
-body.append(cyl("tank_cap", 0.04, 0.03, (0, 0.26, 1.12), "chrome", verts=10))
-body.append(box("seat", (0.24, 0.7, 0.09), (0, -0.33, 1.0), "leather", bev=0.035))
+part("tank", tank)
+part("tank", cyl("tank_cap", 0.04, 0.03, (0, 0.26, 1.12), "chrome", verts=10))
+part("seat", box("seat", (0.24, 0.7, 0.09), (0, -0.33, 1.0), "leather", bev=0.035))
 for s in (-1, 1):
-    body.append(box(f("sideplate{s}") if False else f"sideplate{s}", (0.03, 0.34, 0.24), (s * 0.13, -0.42, 0.88), "paint", bev=0.015))
-body.append(box("rear_fender", (0.16, 0.55, 0.025), (0, -0.85, 1.0), "rust", rot=(math.radians(14), 0, 0), bev=0.008))
-body.append(box("plate", (0.16, 0.02, 0.12), (0, -1.1, 0.92), "rust", bev=0.004))
-body.append(cyl("taillamp", 0.035, 0.03, (0, -1.08, 1.0), "lamp", rot=(math.pi / 2, 0, 0), bev=0))
+    part(f"sideplate_{'l' if s < 0 else 'r'}", box(f("sideplate{s}") if False else f"sideplate{s}", (0.03, 0.34, 0.24), (s * 0.13, -0.42, 0.88), "paint", bev=0.015))
+part("rear_fender", box("rear_fender", (0.16, 0.55, 0.025), (0, -0.85, 1.0), "rust", rot=(math.radians(14), 0, 0), bev=0.008))
+part("rear_fender", box("plate", (0.16, 0.02, 0.12), (0, -1.1, 0.92), "rust", bev=0.004))
+part("rear_fender", cyl("taillamp", 0.035, 0.03, (0, -1.08, 1.0), "lamp", rot=(math.pi / 2, 0, 0), bev=0))
 
 # Steering: forks, bars, number board, front fender, all on a raked axis about the head.
 steer = []
@@ -104,6 +104,7 @@ for s in (-1, 1):
 join("rider", rider)
 
 join("body", body)
+join_parts()
 wheel("wheel_f", (0, FY, R), R, 0.16, knobs=20, spokes=0)
 wheel("wheel_r", (0, RY, R), R, 0.2, knobs=20, spokes=0)
 empty("fx_exhaust", (0.18, -0.78, 0.94))

@@ -54,6 +54,29 @@ static func _flat(v: Vector3) -> Vector3:
 	return v.normalized() if v.length_squared() > 0.0001 else Vector3.FORWARD
 
 
+## Crash cam: pull back and up, keep the tumbling, burning husk in the middle of the frame.
+func _crash_cam(delta: float) -> void:
+	var focus := target.husk.global_position
+	var away := _pos - focus
+	away.y = 0.0
+	if away.length() < 0.5:
+		away = -_heading
+	var want := focus + away.normalized() * 10.0 * _size + Vector3.UP * 4.5 * _size
+	_pos = _pos.lerp(want, 1.0 - exp(-2.5 * delta))
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(_pos + Vector3.UP * 30.0, _pos + Vector3.DOWN * 5.0, 1)
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty() and _pos.y < hit.position.y + 1.5:
+		_pos.y = hit.position.y + 1.5
+	global_position = _pos
+	look_at(focus + Vector3.UP * 0.5, Vector3.UP)
+	if _shake > 0.001:
+		h_offset = randf_range(-1.0, 1.0) * _shake * shake_strength
+		v_offset = randf_range(-1.0, 1.0) * _shake * shake_strength
+		_shake *= exp(-4.0 * delta)
+	fov = lerpf(fov, base_fov - 8.0, minf(2.0 * delta, 1.0))
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("camera_toggle"):
 		mode = (mode + 1) % MODES.size()
@@ -78,6 +101,9 @@ func _physics_process(delta: float) -> void:
 		fwd = -fwd
 	var scale: Array = MODES[mode]
 	var s := clampf(absf(target.speed) / target.max_speed, 0.0, 1.3)
+	if target.is_wrecked and is_instance_valid(target.husk):
+		_crash_cam(delta)
+		return
 	if scale[0] == 0.0:
 		# Bumper cam: rigid on the body.
 		global_position = t.origin + t.basis.y * 1.2 * _size + (-t.basis.z) * 0.6

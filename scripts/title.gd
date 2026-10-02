@@ -47,7 +47,8 @@ func _ready() -> void:
 	_build_ui()
 	_show_vehicle()
 	Music.set_playlist(Music.INTRO)
-	if OS.has_environment("DR_GARAGE"):
+	if OS.has_environment("DR_GARAGE") or Game.open_garage:
+		Game.open_garage = false
 		_set_garage(true)
 	if Game.autopilot():
 		Game.start_race.call_deferred(Game.vehicle_id)

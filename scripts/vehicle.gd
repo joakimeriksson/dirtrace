@@ -24,7 +24,7 @@ const SURFACE_DRAG := [0.0, 0.03, 0.10, 0.22, 0.0, 0.35]
 const BOOST_TIME := 4.0        ## seconds of boost from cold to bang
 const COOL_RATE := 0.16        ## heat lost per second off the boost
 const WET_COOL_RATE := 0.6     ## ...when the engine is splashed through mud or water
-const RESPAWN_DELAY := 2.4
+const RESPAWN_DELAY := 3.0
 const RAY_HEADROOM := 0.8
 
 @export var def: Dictionary = VehicleDefs.BUGGY
@@ -70,6 +70,14 @@ var surface_query: Callable
 var respawn_query: Callable
 
 var _visual: Node3D
+## Bolt-on pieces of the model that can come off (`part_*` nodes), and the bike's rider.
+var parts: Array[Node3D] = []
+var rider: Node3D
+## What's left of the vehicle after a wreck, burning where it stopped. The crash camera
+## watches it.
+var husk: RigidBody3D
+var _hidden: Array[Node3D] = []
+var _layers := Vector2i(2, 1 | 2)
 var _visual_base := Transform3D.IDENTITY
 var _lean := 0.0   ## bikes: visual lean angle, + to the right
 var _steer := 0.0
@@ -90,7 +98,9 @@ func _ready() -> void:
 	max_speed = def.top_speed
 	can_sleep = false
 	collision_layer = 2
-	collision_mask = 1 | 2
+	collision_mask = 1 | 2 | Wreckage.LAYER_HUSK
+	_layers = Vector2i(collision_layer, collision_mask)
+	add_to_group("vehicles")
 	contact_monitor = true
 	max_contacts_reported = 4
 	# Our own drag below; the project's default damping would cap top speed far too early.
@@ -149,6 +159,9 @@ func _build_visual() -> void:
 	shape.shape = box
 	add_child(shape)
 	_collect_dirt_meshes(_visual)
+	for n in _visual.find_children("part_*", "Node3D", true, false):
+		parts.append(n)
+	rider = _visual.find_child("rider", true, false) as Node3D
 
 
 func _local_to_visual(node: Node3D, p: Vector3) -> Vector3:
@@ -245,7 +258,6 @@ func _physics_process(delta: float) -> void:
 	_prev_vel = vel
 	if is_wrecked:
 		_wreck_time -= delta
-		_suspension(delta, 0.0, 0.0, false)
 		if _wreck_time <= 0.0:
 			respawn()
 		return
@@ -556,7 +568,11 @@ func _check_crash(vel: Vector3, delta: float) -> void:
 	if eff > 4.0 and _hit_quiet <= 0.0 and get_contact_count() > 0:
 		_hit_quiet = 0.25
 		hit_kind = _contact_kind()
-		hit.emit(clampf(eff / def.crash_dv, 0.0, 1.0))
+		var strength := clampf(eff / def.crash_dv, 0.0, 1.0)
+		hit.emit(strength)
+		if strength > 0.3 and eff <= def.crash_dv:
+			# The side that took it: the hit pushed the body away from it.
+			Wreckage.knock_off(self, (global_basis.inverse() * -dv).normalized(), strength)
 		damage = minf(damage + eff / def.crash_dv * 0.25, 1.0)
 	if not is_wrecked and eff > def.crash_dv:
 		wreck("crash")
@@ -583,16 +599,32 @@ func wreck(reason: String) -> void:
 	boosting = false
 	_wreck_time = RESPAWN_DELAY
 	damage = 1.0
-	if reason == "overheat":
-		apply_central_impulse(Vector3.UP * mass * 7.0)
-		apply_torque_impulse(Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1)) * mass * 3.0)
+	husk = Wreckage.break_up(self, reason)
+	# The vehicle itself waits, hidden and out of the way, until it respawns.
+	collision_layer = 0
+	collision_mask = 0
+	set_deferred("freeze", true)
 	wrecked.emit(reason)
+
+
+func hide_piece(node: Node3D) -> void:
+	node.visible = false
+	_hidden.append(node)
 
 
 func respawn() -> void:
 	var t := global_transform
 	if respawn_query.is_valid():
 		t = respawn_query.call(self)
+	for n in _hidden:
+		if is_instance_valid(n):
+			n.visible = true
+	_hidden.clear()
+	_visual.visible = true
+	husk = null
+	freeze = false
+	collision_layer = _layers.x
+	collision_mask = _layers.y
 	global_transform = t
 	linear_velocity = -t.basis.z * 12.0
 	angular_velocity = Vector3.ZERO

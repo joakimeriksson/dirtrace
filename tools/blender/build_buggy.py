@@ -40,26 +40,26 @@ nose = box("nose", (1.15, 1.05, 0.34), (0, 1.35, 0.68), "paint", taper=(0.85, 0.
 nose.rotation_euler = (math.radians(-9), 0, 0)
 body.append(nose)
 plate = box("nose_plate", (1.05, 0.62, 0.025), (0, 1.62, 0.86), "rust", rot=(math.radians(-14), 0, 0), bev=0.008)
-body.append(plate)
-body.append(bolts("nose_bolts", (0, 1.62, 0.875), (1, 0, 0), (0, 0.97, -0.24), 5, 2, 0.22, 0.5, (0, 0.24, 0.97)))
-body.append(box("hood_scoop", (0.36, 0.5, 0.12), (0, 1.15, 0.92), "dark", bev=0.02, taper=(0.8, 0.8)))
+part("noseplate", plate)
+part("noseplate", bolts("nose_bolts", (0, 1.62, 0.875), (1, 0, 0), (0, 0.97, -0.24), 5, 2, 0.22, 0.5, (0, 0.24, 0.97)))
+part("hoodscoop", box("hood_scoop", (0.36, 0.5, 0.12), (0, 1.15, 0.92), "dark", bev=0.02, taper=(0.8, 0.8)))
 # Bull bar with spikes.
-body.append(bent_tube("bullbar", [(-0.7, 1.85, 0.42), (-0.62, 2.12, 0.5), (0.62, 2.12, 0.5), (0.7, 1.85, 0.42)], 0.045, "chrome"))
-body.append(tube("bull_up_l", (-0.35, 2.1, 0.5), (-0.3, 1.95, 0.9), 0.035, "chrome"))
-body.append(tube("bull_up_r", (0.35, 2.1, 0.5), (0.3, 1.95, 0.9), 0.035, "chrome"))
+part("bullbar", bent_tube("bullbar", [(-0.7, 1.85, 0.42), (-0.62, 2.12, 0.5), (0.62, 2.12, 0.5), (0.7, 1.85, 0.42)], 0.045, "chrome"))
+part("bullbar", tube("bull_up_l", (-0.35, 2.1, 0.5), (-0.3, 1.95, 0.9), 0.035, "chrome"))
+part("bullbar", tube("bull_up_r", (0.35, 2.1, 0.5), (0.3, 1.95, 0.9), 0.035, "chrome"))
 for i, x in enumerate((-0.5, -0.25, 0.0, 0.25, 0.5)):
-    body.append(spike(f"nose_spike{i}", (x, 2.13, 0.5), (x * 1.1, 2.48, 0.53), 0.05))
+    part("bullbar", spike(f"nose_spike{i}", (x, 2.13, 0.5), (x * 1.1, 2.48, 0.53), 0.05))
 # Headlights in cages on the bull bar.
 for s in (-1, 1):
-    body.append(cyl(f"lamp{s}", 0.1, 0.14, (s * 0.3, 2.0, 0.92), "chrome", rot=(math.pi / 2, 0, 0)))
-    body.append(cyl(f"lens{s}", 0.085, 0.02, (s * 0.3, 2.075, 0.92), "lamp", rot=(math.pi / 2, 0, 0), bev=0))
+    part("bullbar", cyl(f"lamp{s}", 0.1, 0.14, (s * 0.3, 2.0, 0.92), "chrome", rot=(math.pi / 2, 0, 0)))
+    part("bullbar", cyl(f"lens{s}", 0.085, 0.02, (s * 0.3, 2.075, 0.92), "lamp", rot=(math.pi / 2, 0, 0), bev=0))
 
 # Side armour: rusty plates bolted on.
 for s in (-1, 1):
     p = box(f"side{s}", (0.03, 1.4, 0.38), (s * 0.69, 0.1, 0.72), "rust", rot=(0, math.radians(s * 6), 0), bev=0.006)
-    body.append(p)
-    body.append(bolts(f"side_bolts{s}", (s * 0.71, 0.1, 0.72), (0, 1, 0), (0, 0, 1), 6, 2, 0.24, 0.28, (s, 0, 0)))
-    body.append(box(f"pod{s}", (0.18, 0.9, 0.18), (s * 0.76, -0.2, 0.42), "paint", bev=0.03))
+    part(f"side_{'l' if s < 0 else 'r'}", p)
+    part(f"side_{'l' if s < 0 else 'r'}", bolts(f"side_bolts{s}", (s * 0.71, 0.1, 0.72), (0, 1, 0), (0, 0, 1), 6, 2, 0.24, 0.28, (s, 0, 0)))
+    part(f"pod_{'l' if s < 0 else 'r'}", box(f"pod{s}", (0.18, 0.9, 0.18), (s * 0.76, -0.2, 0.42), "paint", bev=0.03))
 
 # Cockpit: seats, wheel, dash.
 for s in (-1, 1):
@@ -79,28 +79,28 @@ for s in (-1, 1):
     for k in range(4):
         # Exhaust headers sweeping back and out, joined into a collector each side.
         y = eng_y + 0.25 - k * 0.17
-        body.append(bent_tube(f"header{s}{k}", [(s * 0.4, y, 0.98), (s * 0.55, y - 0.05, 0.92), (s * 0.62, eng_y - 0.45, 0.9), (s * 0.6, -1.7, 1.05)], 0.025, "rust"))
-    body.append(cyl(f"pipe_tip{s}", 0.06, 0.25, (s * 0.6, -1.8, 1.1), "rust", rot=(math.radians(70), 0, 0)))
-body.append(box("blower", (0.34, 0.5, 0.2), (0, eng_y, 1.2), "chrome", bev=0.03))
+        part(f"exhaust_{'l' if s < 0 else 'r'}", bent_tube(f"header{s}{k}", [(s * 0.4, y, 0.98), (s * 0.55, y - 0.05, 0.92), (s * 0.62, eng_y - 0.45, 0.9), (s * 0.6, -1.7, 1.05)], 0.025, "rust"))
+    part(f"exhaust_{'l' if s < 0 else 'r'}", cyl(f"pipe_tip{s}", 0.06, 0.25, (s * 0.6, -1.8, 1.1), "rust", rot=(math.radians(70), 0, 0)))
+part("blower", box("blower", (0.34, 0.5, 0.2), (0, eng_y, 1.2), "chrome", bev=0.03))
 for k, y in enumerate((eng_y + 0.12, eng_y - 0.12)):
-    body.append(cyl(f"stack{k}", 0.07, 0.22, (0, y, 1.42), "chrome", verts=18))
-body.append(box("scoop", (0.4, 0.42, 0.14), (0, eng_y + 0.05, 1.42), "paint", taper=(0.9, 0.7), bev=0.03))
-body.append(cyl("radiator_fan", 0.22, 0.05, (0, -1.6, 0.85), "dark", rot=(math.pi / 2, 0, 0), verts=24))
+    part("blower", cyl(f"stack{k}", 0.07, 0.22, (0, y, 1.42), "chrome", verts=18))
+part("blower", box("scoop", (0.4, 0.42, 0.14), (0, eng_y + 0.05, 1.42), "paint", taper=(0.9, 0.7), bev=0.03))
+part("fan", cyl("radiator_fan", 0.22, 0.05, (0, -1.6, 0.85), "dark", rot=(math.pi / 2, 0, 0), verts=24))
 
 # Rear: fenders over the big tyres, spare tyre on the cage, jerrycans.
 for s in (-1, 1):
     f = box(f"fender{s}", (0.38, 1.05, 0.03), (s * 0.98, -1.25, 1.0), "rust", rot=(0, math.radians(s * 12), 0), bev=0.006)
-    body.append(f)
-    body.append(box(f"can{s}", (0.14, 0.32, 0.42), (s * 0.5, -1.55, 1.0), "paint", bev=0.02))
+    part(f"fender_{'l' if s < 0 else 'r'}", f)
+    part(f"can_{'l' if s < 0 else 'r'}", box(f"can{s}", (0.14, 0.32, 0.42), (s * 0.5, -1.55, 1.0), "paint", bev=0.02))
 spare = wheel("spare", (0, -0.55, 1.6), 0.36, 0.24, knobs=16)
 spare.rotation_euler = (0, 0, math.pi / 2)
 spare.location = (0, -0.48, 1.2)
 spare.rotation_euler = (math.radians(75), 0, math.pi / 2)
-body.append(spare)
-body.append(bent_tube("aerial", [(0.45, hoop_y - 0.06, 1.55), (0.47, hoop_y - 0.1, 2.3), (0.5, hoop_y - 0.2, 2.6)], 0.008, "dark"))
-body.append(box("flag", (0.01, 0.28, 0.18), (0.5, hoop_y - 0.3, 2.5), "cloth", bev=0))
+part("spare", spare)
+part("aerial", bent_tube("aerial", [(0.45, hoop_y - 0.06, 1.55), (0.47, hoop_y - 0.1, 2.3), (0.5, hoop_y - 0.2, 2.6)], 0.008, "dark"))
+part("aerial", box("flag", (0.01, 0.28, 0.18), (0.5, hoop_y - 0.3, 2.5), "cloth", bev=0))
 skull = cyl("skull", 0.08, 0.12, (0, 1.9, 0.98), "bone", verts=12)
-body.append(skull)
+part("skull", skull)
 
 # Shock towers and coilovers (static: they read as suspension from the chase cam).
 for (sx, sy, r) in ((-1, 1.35, FR), (1, 1.35, FR), (-1, -1.25, RR), (1, -1.25, RR)):
@@ -109,6 +109,7 @@ for (sx, sy, r) in ((-1, 1.35, FR), (1, 1.35, FR), (-1, -1.25, RR), (1, -1.25, R
     body.append(cyl(f"coil{sx}{sy}", 0.06, 0.5, (sx * 0.72, sy, (r + 1.0) / 2 + 0.05), "chrome", rot=(0, math.radians(-sx * 25), 0), verts=12))
 
 chassis = join("body", body)
+join_parts()
 wheel("wheel_fl", (-0.95, 1.35, FR), FR, 0.3)
 wheel("wheel_fr", (0.95, 1.35, FR), FR, 0.3)
 wheel("wheel_rl", (-1.0, -1.25, RR), RR, 0.42, deep_dish=True)

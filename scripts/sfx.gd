@@ -26,6 +26,10 @@ const GENERATORS := {
 	"explosion": ["explosion", "", 2.0],
 	"wreck": ["explosion", "Ship destroyed", 5.0],
 	"debris": ["debris", "Scrap metal", -1.0],
+	"debris_hit": ["impact", "Glancing", -7.0],
+	"wheel_bounce": ["suspension_thud", "Bike", -5.0],
+	"body_thud": ["suspension_thud", "", -4.0],
+	"body_slam": ["metal_crash", "Rollover", -3.0],
 	"respawn": ["shield_up", "Autopilot engage", -4.0],
 	"splash_water": ["mud_splash", "Water crossing", 0.0],
 	"splash_mud": ["mud_splash", "Deep mud", 0.0],
@@ -181,7 +185,7 @@ func _generate(name: String) -> AudioStreamWAV:
 			return _whoosh()
 		"wall_hit", "landing", "landing_rig", "landing_bike", "explosion", "wreck", "rollover", "rock_hit", "car_tbone":
 			return _impact()
-		"car_hit", "debris", "pebble":
+		"car_hit", "debris", "pebble", "debris_hit", "wheel_bounce", "body_thud", "body_slam":
 			return _clank()
 		"splash_water", "splash_mud":
 			return _whoosh()

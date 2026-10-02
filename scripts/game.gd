@@ -48,7 +48,11 @@ func to_title() -> void:
 	get_tree().change_scene_to_file("res://scenes/title.tscn")
 
 
+var open_garage := false   ## the title screen should skip straight to the garage
+
+
 func to_garage() -> void:
+	open_garage = true
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/title.tscn")
 
@@ -71,11 +75,19 @@ func _process(delta: float) -> void:
 		img.save_jpg(OS.get_environment("DR_SHOTS").path_join("shot_%03d.jpg" % _shot_n), 0.85)
 
 
+static var _demo_stopped := false
+
+
+## Leave the demo for good this session (the player pressed a button).
+static func stop_demo() -> void:
+	_demo_stopped = true
+
+
 static func autopilot() -> bool:
-	return OS.has_environment("DR_AUTOPILOT") or demo()
+	return (OS.has_environment("DR_AUTOPILOT") and not _demo_stopped) or demo()
 
 
 ## DR_DEMO=1: a hands-off showcase. Every racer is AI, the camera hops between them, and the
 ## race restarts when it ends.
 static func demo() -> bool:
-	return OS.has_environment("DR_DEMO")
+	return OS.has_environment("DR_DEMO") and not _demo_stopped
