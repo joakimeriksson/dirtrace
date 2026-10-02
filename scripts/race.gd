@@ -214,6 +214,8 @@ func _physics_process(delta: float) -> void:
 			_sector[v] = 0
 			_complete_lap(v)
 		v.progress = _laps[v] + float(st.main) / n if _sector[v] > 0 or st.main < n / 2 else _laps[v] + float(st.main) / n - 1.0
+	if v_player_cooking():
+		_overheat_beeps(delta)
 	if Game.demo():
 		_demo_tick(delta)
 	elif Game.autopilot():
@@ -324,6 +326,30 @@ func _autopilot_log(delta: float) -> void:
 	var quit_after := float(OS.get_environment("DR_QUIT_AFTER")) if OS.has_environment("DR_QUIT_AFTER") else 0.0
 	if quit_after > 0.0 and race_time > quit_after:
 		get_tree().quit()
+
+
+const OVERHEAT_WARN := 0.65
+var _beep_t := 0.0
+
+
+func v_player_cooking() -> bool:
+	return player != null and player.heat > OVERHEAT_WARN and not Game.demo()
+
+
+## The engine is cooking: beeps that speed up and climb in pitch as the heat nears the top,
+## with a rumble on each, so there's time to let go of the boost.
+func _overheat_beeps(delta: float) -> void:
+	var v := player
+	if v == null or v.is_wrecked or v.heat < OVERHEAT_WARN:
+		_beep_t = 0.0
+		return
+	var k := clampf((v.heat - OVERHEAT_WARN) / (1.0 - OVERHEAT_WARN), 0.0, 1.0)
+	_beep_t -= delta
+	if _beep_t <= 0.0:
+		_beep_t = lerpf(0.42, 0.07, k)
+		Sfx.play("overheat", 1.0 + k * 0.6, -6.0 + k * 6.0)
+		if Settings.get_value("game/rumble"):
+			Input.start_joy_vibration(0, 0.2 + 0.5 * k, 0.1 + 0.4 * k, 0.06)
 
 
 func _tick_countdown(delta: float) -> void:
@@ -458,7 +484,7 @@ static func _hit_sound(v: Vehicle, strength: float) -> String:
 		"metal":
 			return "car_hit"
 		"rubber":
-			return "wall_hit"
+			return "wheel_bounce"
 	# The ground: only a hard one is worth a sound, and it's the body rolling over.
 	return "rollover" if strength > 0.5 else ""
 

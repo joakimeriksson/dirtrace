@@ -1,48 +1,217 @@
 {
-  "name": "Rustback Ridge",
-  "seed": 1977,
-  "laps": 3,
-  "_comment": "Control points are [x, z, y, width] in metres; the loop closes from the last back to the first. Forward is the order of the points. Feature positions are control-point indices with fractions (7.5 = halfway from P7 to P8).",
-  "main": [
-    [0, 300, 62, 26],
-    [0, 150, 62, 26],
-    [40, 20, 58, 24],
-    [150, -80, 46, 22],
-    [300, -125, 33, 19],
-    [420, -150, 27, 17],
-    [490, -250, 23, 17],
-    [455, -380, 20, 19],
-    [350, -455, 19, 24],
-    [200, -475, 22, 26],
-    [40, -445, 21, 26],
-    [-120, -385, 15, 28],
-    [-265, -300, 19, 24],
-    [-385, -180, 30, 22],
-    [-330, -45, 41, 20],
-    [-425, 60, 50, 19],
-    [-355, 205, 58, 22],
-    [-220, 330, 63, 24],
-    [-100, 405, 63, 26]
+ "name": "Rustback Ridge",
+ "seed": 1977,
+ "laps": 3,
+ "_comment": "Control points are [x, z, y, width] in metres; the loop closes from the last back to the first. Forward is the order of the points. Feature positions are control-point indices with fractions (7.5 = halfway from P7 to P8). Ridge features push the ground beside the road down by `drop` metres so the road runs along a crest with drop-offs and views; the branch takes `ridge` for its whole length.",
+ "main": [
+  [
+   0,
+   300,
+   62,
+   26
   ],
-  "branch": {
-    "from": 8.7,
-    "to": 12.2,
-    "points": [
-      [180, -530, 34, 18],
-      [40, -575, 46, 16],
-      [-120, -540, 47, 16],
-      [-240, -440, 36, 18]
-    ],
-    "surface": "rock"
-  },
-  "features": [
-    {"type": "crest", "at": 2.45, "length": 50, "height": 3.2},
-    {"type": "canyon", "from": 3.7, "to": 7.2, "wall": 34, "blend": 5},
-    {"type": "jump", "at": 7.55, "kicker": 2.0, "kicker_length": 24, "gap": 22, "depth": 3.0},
-    {"type": "mud", "from": 10.35, "to": 11.6},
-    {"type": "water", "at": 11.0, "length": 46, "depth": 0.7},
-    {"type": "crest", "at": 13.5, "length": 30, "height": 2.0},
-    {"type": "whoops", "from": 16.6, "to": 17.7, "amplitude": 1.1, "wavelength": 21},
-    {"type": "start", "at": 0.0}
+  [
+   0,
+   150,
+   64,
+   26
+  ],
+  [
+   40,
+   20,
+   74,
+   24
+  ],
+  [
+   150,
+   -80,
+   88,
+   22
+  ],
+  [
+   300,
+   -125,
+   96,
+   19
+  ],
+  [
+   420,
+   -150,
+   82,
+   17
+  ],
+  [
+   490,
+   -250,
+   62,
+   17
+  ],
+  [
+   455,
+   -380,
+   42,
+   19
+  ],
+  [
+   350,
+   -455,
+   34,
+   24
+  ],
+  [
+   200,
+   -475,
+   44,
+   26
+  ],
+  [
+   40,
+   -445,
+   42,
+   26
+  ],
+  [
+   -120,
+   -385,
+   38,
+   28
+  ],
+  [
+   -265,
+   -300,
+   46,
+   24
+  ],
+  [
+   -385,
+   -180,
+   62,
+   22
+  ],
+  [
+   -330,
+   -45,
+   78,
+   20
+  ],
+  [
+   -425,
+   60,
+   86,
+   19
+  ],
+  [
+   -355,
+   205,
+   84,
+   22
+  ],
+  [
+   -220,
+   330,
+   76,
+   24
+  ],
+  [
+   -100,
+   405,
+   66,
+   26
   ]
+ ],
+ "branch": {
+  "from": 8.7,
+  "to": 12.2,
+  "points": [
+   [
+    180,
+    -530,
+    56,
+    18
+   ],
+   [
+    40,
+    -575,
+    74,
+    16
+   ],
+   [
+    -120,
+    -540,
+    76,
+    16
+   ],
+   [
+    -240,
+    -440,
+    60,
+    18
+   ]
+  ],
+  "surface": "rock",
+  "ridge": 22
+ },
+ "features": [
+  {
+   "type": "ridge",
+   "from": 2.3,
+   "to": 4.4,
+   "drop": 26
+  },
+  {
+   "type": "ridge",
+   "from": 13.8,
+   "to": 16.9,
+   "drop": 22
+  },
+  {
+   "type": "canyon",
+   "from": 4.6,
+   "to": 7.3,
+   "wall": 34,
+   "blend": 5
+  },
+  {
+   "type": "crest",
+   "at": 2.45,
+   "length": 50,
+   "height": 3.2
+  },
+  {
+   "type": "jump",
+   "at": 7.55,
+   "kicker": 2.0,
+   "kicker_length": 24,
+   "gap": 22,
+   "depth": 3.0
+  },
+  {
+   "type": "mud",
+   "from": 10.35,
+   "to": 11.6
+  },
+  {
+   "type": "water",
+   "at": 11.0,
+   "length": 46,
+   "depth": 0.7
+  },
+  {
+   "type": "crest",
+   "at": 13.5,
+   "length": 30,
+   "height": 2.0
+  },
+  {
+   "type": "whoops",
+   "from": 15.8,
+   "to": 16.8,
+   "amplitude": 0.65,
+   "wavelength": 26
+  },
+  {
+   "type": "start",
+   "at": 0.0
+  }
+ ]
 }

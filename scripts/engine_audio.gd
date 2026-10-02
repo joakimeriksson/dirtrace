@@ -10,7 +10,7 @@ extends Node3D
 ## Tyres: the `tyre` generator, fed speed, slip, wheel load and the surface underneath.
 
 @export var master_db := -9.0
-@export var tyre_db := -6.0
+@export var tyre_db := -12.0
 
 ## Vehicle.Surface -> the tyre generator's `surface` input (water sounds like mud).
 const SURFACE_INPUT := {
@@ -118,11 +118,11 @@ func _process(delta: float) -> void:
 	var wet := v.grounded and absf(v.speed) > 6.0 and (v.surface == Vehicle.Surface.MUD or v.surface == Vehicle.Surface.WATER)
 	if wet and not _was_wet:
 		var name := "splash_water" if v.surface == Vehicle.Surface.WATER else "splash_mud"
-		var power := clampf(absf(v.speed) / 30.0, 0.3, 1.0)
+		var power := clampf(absf(v.speed) / 40.0, 0.2, 0.7)
 		if v.is_player:
-			Sfx.play(name, 1.0, 0.0, power)
+			Sfx.play(name, 0.8, 0.0, power)
 		else:
-			Sfx.play_at(name, v.global_position, 1.0, 0.0, 15.0, power)
+			Sfx.play_at(name, v.global_position, 0.8, -4.0, 8.0, power)
 	_was_wet = wet
 
 

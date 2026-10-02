@@ -160,7 +160,7 @@ func _draw_gauge() -> void:
 	var gap := 4.0
 	var sw := (w - gap * (segs - 1)) / segs
 	var filled := p.heat * segs
-	var flash := p.heat > 0.8 and fmod(_heat_flash, 0.25) < 0.125
+	var flash := p.heat > Race.OVERHEAT_WARN and fmod(_heat_flash, 0.25) < 0.125
 	for i in segs:
 		var x := i * (sw + gap)
 		var t := float(i) / (segs - 1)
@@ -176,8 +176,8 @@ func _draw_gauge() -> void:
 			var inset := (1.0 - frac) * h
 			var pts2 := PackedVector2Array([Vector2(x + skew - skew * inset / h, inset), Vector2(x + sw + skew - skew * inset / h, inset), Vector2(x + sw, h), Vector2(x, h)])
 			_gauge.draw_colored_polygon(pts2, c)
-	_boost_hint.text = "OVERHEAT!" if p.heat > 0.8 else ("BOOST" if not p.boosting else "BOOSTING")
-	_boost_hint.add_theme_color_override("font_color", HOT if p.heat > 0.8 else BONE)
+	_boost_hint.text = "OVERHEAT! LET GO!" if p.heat > Race.OVERHEAT_WARN else ("BOOST" if not p.boosting else "BOOSTING")
+	_boost_hint.add_theme_color_override("font_color", HOT if p.heat > Race.OVERHEAT_WARN else BONE)
 
 
 func flash_countdown(text: String) -> void:

@@ -232,6 +232,7 @@ def main():
     mud = np.zeros(n_main)
     rock = np.zeros(n_main)
     wall = np.zeros(n_main)
+    ridge = np.zeros(n_main)
     blend = np.full(n_main, 30.0)
     berm = np.full(n_main, 0.9)
     idx = np.arange(n_main)
@@ -274,6 +275,14 @@ def main():
             blend = np.where(inside, 30.0 + (f["blend"] - 30.0) * k, blend)
             berm = np.where(inside, 0.5, berm)
             rock = np.maximum(rock, 0.45 * k)
+        elif f["type"] == "ridge":
+            a, b = s_at(f["from"]), s_at(f["to"])
+            inside = ((idx - a) % n_main) < ((b - a) % n_main)
+            ramp = np.minimum((idx - a) % n_main, (b - idx) % n_main) * STEP
+            k = np.clip(ramp / 60.0, 0, 1) * inside
+            ridge = np.maximum(ridge, f["drop"] * k)
+            blend = np.where(inside, 30.0 + (8.0 - 30.0) * k, blend)
+            berm = np.where(inside, 0.6, berm)
         elif f["type"] == "mud":
             a, b = s_at(f["from"]), s_at(f["to"])
             inside = ((idx - a) % n_main) < ((b - a) % n_main)
@@ -339,6 +348,7 @@ def main():
     SY = [surf_y_main]
     BANK = [bank_main]
     WALL = [wall]
+    RIDGE = [ridge]
     BLEND = [blend]
     BERM = [berm]
     MUD = [mud]
@@ -351,7 +361,8 @@ def main():
         SY.append(branch["surf_y"])
         BANK.append(branch["bank"])
         WALL.append(np.zeros(nb))
-        BLEND.append(np.full(nb, 22.0))
+        RIDGE.append(np.full(nb, float(br.get("ridge", 0.0))))
+        BLEND.append(np.full(nb, 8.0 if br.get("ridge") else 22.0))
         BERM.append(np.full(nb, 0.6))
         MUD.append(np.zeros(nb))
         ROCK.append(np.full(nb, branch["rock"]))
@@ -361,6 +372,7 @@ def main():
     SY = np.concatenate(SY)
     BANK = np.concatenate(BANK)
     WALL = np.concatenate(WALL)
+    RIDGE = np.concatenate(RIDGE)
     BLEND = np.concatenate(BLEND)
     BERM = np.concatenate(BERM)
     MUD = np.concatenate(MUD)
@@ -391,6 +403,11 @@ def main():
     rim = smoothstep(BLEND[k] + 110.0, BLEND[k] + 40.0, over)
     cliff = np.maximum(nat, SY[k] + WALL[k] * (0.75 + 0.5 * fbm(gx / 40.0, gz / 40.0, seed + 5, 3)))
     nat_local = np.where(WALL[k] > 0, nat + (cliff - nat) * rim, nat)
+    # Ridges: the ground beside the road falls away below it, a steep drop within ~50 m of
+    # the shoulder easing back into the natural landscape further out.
+    fall = SY[k] - RIDGE[k] * smoothstep(4.0, 50.0, over) - 2.0 * smoothstep(0.0, 6.0, over)
+    away = smoothstep(BLEND[k] + 190.0, BLEND[k] + 80.0, over)
+    nat_local = np.where(RIDGE[k] > 0, nat_local + (np.minimum(nat_local, fall) - nat_local) * away, nat_local)
     tb = smoothstep(2.0, BLEND[k], over)
     h = near + (nat_local - near) * tb
     # Ravines across the track at jumps, so the gap is a real gully and not a pothole.
@@ -401,7 +418,9 @@ def main():
         rel_z = gz - cp[2]
         along = rel_x * tv[0] + rel_z * tv[2]
         side = np.abs(rel_x * r_main[c, 0] + rel_z * r_main[c, 2])
-        mask = smoothstep(gap / 2 + 6, gap / 2 - 2, np.abs(along)) * smoothstep(90.0, 40.0, side)
+        # Only beside the road: the road itself keeps its own smooth dip (from the jump feature),
+        # so there's no flat-bottomed trench with a wall to drive into on the far side.
+        mask = smoothstep(gap / 2 + 6, gap / 2 - 2, np.abs(along)) * smoothstep(90.0, 40.0, side) * smoothstep(W[c] / 2 - 1.0, W[c] / 2 + 6.0, side)
         target = surf_y_main[c] - 1.0
         h = np.where(mask > 0, h + (np.minimum(h, target) - h) * mask, h)
 

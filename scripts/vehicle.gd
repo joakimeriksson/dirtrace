@@ -72,6 +72,7 @@ var respawn_query: Callable
 ## func(vehicle) -> Transform3D, where a manual reset puts it: on the road where it is now.
 var reset_query: Callable
 var _ghost := 0.0
+var _tyre_drag := 0.0
 var _reset_quiet := 0.0
 
 var _visual: Node3D
@@ -263,6 +264,9 @@ func _physics_process(delta: float) -> void:
 	_check_crash(vel, delta)
 	_prev_vel = vel
 	_tick_ghost(delta)
+	if _tyre_drag > 0.0:
+		_tyre_drag -= delta
+		linear_velocity *= exp(-1.6 * delta)
 	if is_wrecked:
 		_wreck_time -= delta
 		if _wreck_time <= 0.0:
@@ -581,7 +585,11 @@ func _check_crash(vel: Vector3, delta: float) -> void:
 			# The side that took it: the hit pushed the body away from it.
 			Wreckage.knock_off(self, (global_basis.inverse() * -dv).normalized(), strength)
 		damage = minf(damage + eff / def.crash_dv * 0.25, 1.0)
-	if not is_wrecked and eff > def.crash_dv:
+	var soft := _contact_kind() == "rubber"
+	if soft and eff > 2.0:
+		# Ploughing through tyres: scrub off speed, but it's a soft landing, not a wreck.
+		_tyre_drag = 0.6
+	if not is_wrecked and eff > def.crash_dv and not soft:
 		wreck("crash")
 
 

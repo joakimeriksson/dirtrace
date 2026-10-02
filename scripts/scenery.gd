@@ -191,41 +191,110 @@ static func _branch(st: SurfaceTool, rng: RandomNumberGenerator, from: Vector3, 
 			_branch(st, rng, to, nd, length * rng.randf_range(0.5, 0.75), r2, depth + 1)
 
 
+## Tyre walls on the outside of corners. They stand as one cheap multimesh with a solid
+## collider; when a vehicle comes within reach of one, that wall turns into loose tyres
+## (rigid bodies) so the vehicle ploughs through, slows down and sends them bouncing.
 func _tyres(list: Array) -> void:
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.28
-	torus.outer_radius = 0.55
-	torus.rings = 16
-	torus.ring_segments = 8
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = torus
+	_tyre_mesh = TorusMesh.new()
+	_tyre_mesh.inner_radius = 0.28
+	_tyre_mesh.outer_radius = 0.55
+	_tyre_mesh.rings = 16
+	_tyre_mesh.ring_segments = 8
+	_tyre_mm = MultiMesh.new()
+	_tyre_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_tyre_mm.mesh = _tyre_mesh
 	var xforms: Array[Transform3D] = []
-	var body := StaticBody3D.new()
-	body.set_meta("sound", "rubber")
-	add_child(body)
 	for b in list:
 		var basis := Basis(Vector3.UP, b[4])
 		var origin := Vector3(b[0], b[1], b[2])
+		var first := xforms.size()
 		# A short wall of tyre stacks across the run-off.
 		for k in range(-3, 4):
 			var stack_pos := origin + basis.x * k * 1.15
 			var h: float = race.terrain.height_at(stack_pos.x, stack_pos.z)
 			for level in 3 + (k + 7) % 2:
 				xforms.append(Transform3D(Basis(), Vector3(stack_pos.x, h + 0.13 + level * 0.25, stack_pos.z)))
+		var wall := StaticBody3D.new()
+		wall.set_meta("sound", "rubber")
 		var cs := CollisionShape3D.new()
 		var box := BoxShape3D.new()
 		box.size = Vector3(8.0, 1.0, 1.1)
 		cs.shape = box
 		cs.transform = Transform3D(basis, origin + Vector3.UP * 0.5)
-		body.add_child(cs)
-	mm.instance_count = xforms.size()
+		wall.add_child(cs)
+		add_child(wall)
+		# A slightly bigger trigger: the wall comes apart just before anything touches it.
+		var area := Area3D.new()
+		area.collision_layer = 0
+		area.collision_mask = 2
+		var acs := CollisionShape3D.new()
+		var abox := BoxShape3D.new()
+		abox.size = Vector3(10.0, 3.0, 4.0)
+		acs.shape = abox
+		acs.transform = Transform3D(basis, origin + Vector3.UP * 0.8)
+		area.add_child(acs)
+		add_child(area)
+		area.body_entered.connect(_on_tyre_wall_hit.bind(wall, area, first, xforms.size()), CONNECT_ONE_SHOT)
+	_tyre_xforms = xforms
+	_tyre_mm.instance_count = xforms.size()
 	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
+		_tyre_mm.set_instance_transform(i, xforms[i])
 	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
+	mmi.multimesh = _tyre_mm
 	mmi.material_override = _rubber_mat
 	add_child(mmi)
+
+
+var _tyre_mesh: TorusMesh
+var _tyre_mm: MultiMesh
+var _tyre_xforms: Array[Transform3D] = []
+
+
+func _on_tyre_wall_hit(_body: Node3D, wall: StaticBody3D, area: Area3D, from: int, to: int) -> void:
+	_scatter_tyres.call_deferred(wall, area, from, to)
+
+
+func _scatter_tyres(wall: StaticBody3D, area: Area3D, from: int, to: int) -> void:
+	wall.queue_free()
+	area.queue_free()
+	var debris := Debris.of(get_tree())
+	var mat := PhysicsMaterial.new()
+	mat.bounce = 0.5
+	mat.friction = 0.8
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.55
+	shape.height = 0.27
+	for i in range(from, to):
+		var t: Transform3D = _tyre_xforms[i]
+		_tyre_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), t.origin))
+		var b := RigidBody3D.new()
+		# On the husk layer: vehicles collide with loose tyres and shove them about.
+		b.collision_layer = Wreckage.LAYER_HUSK
+		b.collision_mask = 1 | 2 | Wreckage.LAYER_HUSK
+		b.mass = 14.0
+		b.physics_material_override = mat
+		b.set_meta("sound", "rubber")
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		b.add_child(cs)
+		var mi := MeshInstance3D.new()
+		mi.mesh = _tyre_mesh
+		mi.material_override = _rubber_mat
+		b.add_child(mi)
+		debris.add(b, t, "wheel", 40.0 + randf() * 10.0)
+		b.body_entered.connect(_kick_tyre.bind(b))
+
+
+## A vehicle ploughing into a loose tyre sends it flying: up, ahead and spinning.
+func _kick_tyre(other: Node, tyre: RigidBody3D) -> void:
+	var v := other as Vehicle
+	if v == null or tyre.has_meta("kicked") or v.linear_velocity.length() < 6.0:
+		return
+	tyre.set_meta("kicked", true)
+	var vel := v.linear_velocity
+	var side := Vector3(-vel.z, 0.0, vel.x).normalized() * randf_range(-4.0, 4.0)
+	tyre.linear_velocity = vel * randf_range(0.7, 1.15) + Vector3.UP * randf_range(3.0, 8.0) * clampf(vel.length() / 25.0, 0.4, 1.3) + side
+	tyre.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-12, 12), randf_range(-12, 12))
 
 
 func _banners(list: Array) -> void:

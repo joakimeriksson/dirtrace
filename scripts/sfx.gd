@@ -31,8 +31,8 @@ const GENERATORS := {
 	"body_thud": ["suspension_thud", "", -4.0],
 	"body_slam": ["metal_crash", "Rollover", -3.0],
 	"respawn": ["shield_up", "Autopilot engage", -4.0],
-	"splash_water": ["mud_splash", "Water crossing", 0.0],
-	"splash_mud": ["mud_splash", "Deep mud", 0.0],
+	"splash_water": ["mud_splash", "Water crossing", -9.0],
+	"splash_mud": ["mud_splash", "Deep mud", -10.0],
 	"finish": ["finish", "", -3.0],
 }
 const RATE := 44100
