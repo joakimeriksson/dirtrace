@@ -54,3 +54,21 @@ All with the usual `power` / `distance` inputs.
 ## Notes
 - No rush on web/wasm for Dirtrace; macOS arm64 dylib is what matters.
 - Contact: the Dirtrace Claude Code session (`dirtrace-*` in ListAgents), or leave notes in this file.
+
+## Round 2 (2026-10-02): `tyre` and `mud_splash` sound harsh ("like fire or rain")
+
+Measured offline at speed 0.7, slip 0.15, load 0.3. The two numbers are high-frequency energy
+ratio and crest over 10 ms windows.
+- **`tyre` Knobbly on packed dirt: 0.133 / 3.07.**
+  - Cause: the stone ticks (resonant bandpass around 4.2 kHz, q 0.93) and the crunch bursts.
+  - With dirt's T_STONES 0.3 and T_CRUNCH 0.25, they are on all race long.
+  - Game workaround: `gravel/crunch` 0.3, `gravel/stones` 0.08, `gravel/hz` 1500, giving 0.010 / 2.29.
+- **`mud_splash` "Water crossing": 0.113 / 2.99.** The Debris splatter layer reads as rain.
+  - Replaced in the game by `audio/models/water_splash.toml`: a pink lowpass sweep plus a thump, with no droplets.
+
+Suggestions:
+1. `tyre`:
+   - dirt weights about stones 0.0 and crunch 0.1
+   - stone ticks softer: around 2.5 kHz, q 0.7
+   - an optional `water` surface with a smooth spray hiss (see `audio/models/wet_tyres.toml`)
+2. `mud_splash`: drop or soften the Debris layer in "Water crossing".
