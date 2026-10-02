@@ -57,6 +57,9 @@ func _build_collision() -> void:
 func _build_mesh(far: PackedFloat32Array, splat_tex: Texture2D) -> void:
 	var fine_img := Image.create_from_data(fine_size, fine_size, false, Image.FORMAT_RF, heights.to_byte_array())
 	var far_img := Image.create_from_data(far_size, far_size, false, Image.FORMAT_RF, far.to_byte_array())
+	# Mip pyramids: distant vertices read pre-filtered heights (see the shader's fine_h/far_h).
+	fine_img.generate_mipmaps()
+	far_img.generate_mipmaps()
 	_material = ShaderMaterial.new()
 	_material.shader = load("res://shaders/terrain.gdshader")
 	_material.set_shader_parameter("height_fine", ImageTexture.create_from_image(fine_img))
@@ -67,6 +70,9 @@ func _build_mesh(far: PackedFloat32Array, splat_tex: Texture2D) -> void:
 	_material.set_shader_parameter("fine_size", float(fine_size))
 	_material.set_shader_parameter("far_size", float(far_size))
 	_material.set_shader_parameter("far_res", far_res)
+	_material.set_shader_parameter("grid_reach", REACH)
+	_material.set_shader_parameter("grid_half", GRID / 2.0)
+	_material.set_shader_parameter("grid_near", NEAR_SPACING)
 	_mesh = MeshInstance3D.new()
 	_mesh.name = "TerrainMesh"
 	_mesh.mesh = _grid_mesh()

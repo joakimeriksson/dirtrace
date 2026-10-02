@@ -14,13 +14,21 @@ const GENERATORS := {
 	"overheat": ["beep", "Warning", -2.0],
 	"lap": ["res://audio/models/checkpoint.toml", "", 0.0],
 	"boost": ["boost", "Turbo", 0.0],
+	"car_hit": ["metal_crash", "Side swipe", 0.0],
+	"car_tbone": ["metal_crash", "T-bone", 2.0],
+	"rollover": ["metal_crash", "Rollover", 2.0],
+	"rock_hit": ["rock_hit", "Boulder", 1.0],
+	"pebble": ["rock_hit", "Pebble", -4.0],
 	"wall_hit": ["impact", "", 2.0],
-	"car_hit": ["impact", "Glancing", 0.0],
-	"landing": ["impact", "Heavy slam", 2.0],
+	"landing": ["suspension_thud", "", 1.0],
+	"landing_rig": ["suspension_thud", "War rig", 2.0],
+	"landing_bike": ["suspension_thud", "Bike", 0.0],
 	"explosion": ["explosion", "", 2.0],
 	"wreck": ["explosion", "Ship destroyed", 5.0],
+	"debris": ["debris", "Scrap metal", -1.0],
 	"respawn": ["shield_up", "Autopilot engage", -4.0],
-	"splash": ["res://audio/models/mud_splash.toml", "", 0.0],
+	"splash_water": ["mud_splash", "Water crossing", 0.0],
+	"splash_mud": ["mud_splash", "Deep mud", 0.0],
 	"finish": ["finish", "", -3.0],
 }
 const RATE := 44100
@@ -35,6 +43,7 @@ const RATE := 44100
 
 var _streams := {}
 var _levels := {}   # name -> dB trim for generator streams
+var _inputs := {}   # name -> the start inputs its generator takes
 
 
 func _ready() -> void:
@@ -51,7 +60,13 @@ func has(name: String) -> bool:
 	return _stream_for(name) != null
 
 
+## DR_SFX_LOG=1 prints every effect as it plays (for checking which sounds fire in a test run).
+static var _log := OS.has_environment("DR_SFX_LOG")
+
+
 func _stream_for(name: String) -> AudioStream:
+	if _log:
+		print("SFX ", name)
 	if _streams.has(name):
 		return _streams[name]
 	var generator := _make_generator(name)
@@ -76,13 +91,16 @@ func _make_generator(name: String) -> AudioStream:
 	if spec[1] != "":
 		gen.preset = spec[1]
 	_levels[name] = float(spec[2])
+	_inputs[name] = gen.get_input_names()
 	return gen
 
 
 ## Generators are shared between their players; these apply to the next play().
 func _shape(name: String, stream: AudioStream, power: float, distance: float) -> void:
-	if _levels.has(name):
+	var inputs: PackedStringArray = _inputs.get(name, PackedStringArray())
+	if "power" in inputs:
 		stream.set_start_input("power", clampf(power, 0.0, 1.0))
+	if "distance" in inputs:
 		stream.set_start_input("distance", clampf(distance, 0.0, 1.0))
 
 
@@ -161,10 +179,12 @@ func _generate(name: String) -> AudioStreamWAV:
 			return _chime([659.3, 880.0, 1318.5, 1760.0], 0.18, 0.45)
 		"boost":
 			return _whoosh()
-		"wall_hit", "landing", "explosion", "wreck":
+		"wall_hit", "landing", "landing_rig", "landing_bike", "explosion", "wreck", "rollover", "rock_hit", "car_tbone":
 			return _impact()
-		"car_hit":
+		"car_hit", "debris", "pebble":
 			return _clank()
+		"splash_water", "splash_mud":
+			return _whoosh()
 		"respawn":
 			return _chime([587.3, 880.0, 1174.7], 0.06, 0.4)
 		"overheat":

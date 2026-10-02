@@ -1,5 +1,12 @@
 # gamesynth feature requests from Dirtrace
 
+**Status 2026-10-02: all five delivered in gamesynth 3f9b6d0 and wired into the game**:
+- `engine_audio.gd`: external RPM, the new presets, damage and boost inputs, and the tyre generator.
+- `sfx.gd`: `metal_crash`, `rock_hit`, `suspension_thud`, `mud_splash` and `debris`.
+- `ambience.gd`: wind "Canyon" and crowd "Festival".
+
+The stopgap model files `tyre_dirt.toml` and `mud_splash.toml` are removed.
+
 Dirtrace (`~/work/dirtrace`) is a Godot 4.7 off-road racer: Mad-Max style buggies, war rigs and dirt
 bikes on desert mountain tracks. It uses gamesynth the same way Neon Velocity does (`addons/gamesynth`,
 `SoundGenerator.create(...)`, `Sfx` autoload, `ClassDB.class_exists` guards).

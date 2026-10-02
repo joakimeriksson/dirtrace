@@ -6,28 +6,36 @@ shader_type spatial;
 // The splat map says where the road, mud and rock line are; slope decides where cliffs show.
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
-uniform sampler2D height_fine : filter_linear, repeat_disable;
-uniform sampler2D height_far : filter_linear, repeat_disable;
+uniform sampler2D height_fine : filter_linear_mipmap, repeat_disable;
+uniform sampler2D height_far : filter_linear_mipmap, repeat_disable;
 uniform sampler2D splat : filter_linear, repeat_disable;
 uniform sampler2DArray albedo_rough : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray normals : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float fine_size = 1536.0;
 uniform float far_size = 1024.0;
 uniform float far_res = 8.0;
+// The grid's shape (see Terrain._grid_mesh), so a vertex knows how far it is from its neighbours.
+uniform float grid_reach = 3800.0;
+uniform float grid_half = 192.0;
+uniform float grid_near = 1.0;
 uniform vec3 strata_tint : source_color = vec3(0.86, 0.6, 0.44);
 uniform float tint_strength = 0.35;
 
 varying vec3 world_pos;
 varying float fine_weight;
 
-float fine_h(vec2 p) {
+// `spacing` is the distance between the vertices doing the sampling. Sampling a heightmap much
+// finer than that picks up whichever bump each vertex lands on, and as the grid slides with the
+// camera the far ridges change shape ("swimming"). Reading the mip level that matches the
+// spacing filters those bumps out first, so a vertex sliding a few metres barely moves.
+float fine_h(vec2 p, float spacing) {
 	vec2 uv = (p + vec2(fine_size * 0.5)) / fine_size;
-	return textureLod(height_fine, uv, 0.0).r;
+	return textureLod(height_fine, uv, max(log2(spacing), 0.0)).r;
 }
 
-float far_h(vec2 p) {
+float far_h(vec2 p, float spacing) {
 	vec2 uv = (p / far_res + vec2(far_size * 0.5)) / far_size;
-	return textureLod(height_far, uv, 0.0).r;
+	return textureLod(height_far, uv, max(log2(spacing / far_res), 0.0)).r;
 }
 
 float fine_mix(vec2 p) {
@@ -36,18 +44,30 @@ float fine_mix(vec2 p) {
 	return 1.0 - smoothstep(edge - 60.0, edge, max(a.x, a.y));
 }
 
-float height_at(vec2 p) {
+float height_lod(vec2 p, float spacing) {
 	float w = fine_mix(p);
-	float h = far_h(p);
+	float h = far_h(p, spacing);
 	if (w > 0.0) {
-		h = mix(h, fine_h(p), w);
+		h = mix(h, fine_h(p, spacing), w);
 	}
 	return h;
 }
 
+float height_at(vec2 p) {
+	return height_lod(p, 1.0);
+}
+
+// Vertex spacing at a point of the grid: the grid is x = (a|u| + (1-a)|u|^3) * reach.
+float grid_spacing(vec2 local) {
+	float d = max(abs(local.x), abs(local.y)) / grid_reach;
+	float a = grid_near * grid_half / grid_reach;
+	float u = pow(clamp(d, 0.0, 1.0), 1.0 / 3.0);
+	return max((a + 3.0 * (1.0 - a) * u * u) * grid_reach / grid_half, grid_near);
+}
+
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float h = height_at(wp.xz);
+	float h = height_lod(wp.xz, grid_spacing(VERTEX.xz) * 1.5);
 	VERTEX.y = h - MODEL_MATRIX[3].y;
 	world_pos = vec3(wp.x, h, wp.z);
 	fine_weight = fine_mix(wp.xz);

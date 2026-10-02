@@ -108,6 +108,7 @@ func _boulders(list: Array) -> void:
 		buckets.append([])
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
+	body.set_meta("sound", "rock")
 	add_child(body)
 	for i in list.size():
 		var b: Array = list[i]
@@ -201,6 +202,7 @@ func _tyres(list: Array) -> void:
 	mm.mesh = torus
 	var xforms: Array[Transform3D] = []
 	var body := StaticBody3D.new()
+	body.set_meta("sound", "rubber")
 	add_child(body)
 	for b in list:
 		var basis := Basis(Vector3.UP, b[4])
@@ -264,6 +266,7 @@ func _banners(list: Array) -> void:
 
 func _scrapwalls(list: Array) -> void:
 	var body := StaticBody3D.new()
+	body.set_meta("sound", "metal")
 	add_child(body)
 	for b in list:
 		var root := Node3D.new()
@@ -323,6 +326,7 @@ func _gantry() -> void:
 	root.transform = Transform3D(Basis.looking_at(flat, Vector3.UP), f.origin)
 	add_child(root)
 	var body := StaticBody3D.new()
+	body.set_meta("sound", "metal")
 	root.add_child(body)
 	for side in [-1.0, 1.0]:
 		for level in 3:

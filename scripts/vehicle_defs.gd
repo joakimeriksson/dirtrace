@@ -34,7 +34,8 @@ const BUGGY := {
 	"steer_fast": 0.16,     ## radians at top speed
 	"air_control": 1.6,
 	"crash_dv": 26.0,       ## a velocity change past this in one hit wrecks it
-	"engine": ["combustion", "V8 muscle", {"engine/cylinders": 4.0, "engine/idle_rpm": 1000.0, "engine/max_rpm": 7600.0, "exhaust/hz": 170.0, "engine/roughness": 0.35, "exhaust/drive": 0.55}],
+	## gamesynth generator, preset, and param overrides on top of the preset.
+	"engine": ["combustion", "Buggy flat-four", {"engine/rev_limiter": 0.6}],
 	"gears": 5,
 	"paint": Color(0.1, 0.3, 0.45),
 }
@@ -68,7 +69,7 @@ const RIG := {
 	"steer_fast": 0.12,
 	"air_control": 0.8,
 	"crash_dv": 32.0,
-	"engine": ["combustion", "V8 muscle", {"engine/idle_rpm": 650.0, "engine/max_rpm": 5600.0, "exhaust/hz": 80.0, "engine/roughness": 0.55, "exhaust/drive": 0.75}],
+	"engine": ["combustion", "Blown V8", {"engine/rev_limiter": 0.5}],
 	"gears": 6,
 	"paint": Color(0.27, 0.3, 0.17),
 }
@@ -106,7 +107,7 @@ const BIKE := {
 	"crash_dv": 19.0,
 	"bike": true,
 	"lean_max": 0.75,    ## radians of lean in a fast turn
-	"engine": ["combustion", "Motorbike", {"engine/cylinders": 1.0, "engine/idle_rpm": 1500.0, "engine/max_rpm": 11500.0, "exhaust/hz": 260.0, "engine/roughness": 0.5}],
+	"engine": ["combustion", "Dirt bike 2-stroke", {"engine/rev_limiter": 1.0}],
 	"gears": 5,
 	"paint": Color(0.7, 0.1, 0.08),
 }

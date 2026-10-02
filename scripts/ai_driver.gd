@@ -91,7 +91,12 @@ func _physics_process(delta: float) -> void:
 	# Boost on the straights, backing off before it cooks.
 	var straight := allowed >= top - 0.5 and absf(steer) < 0.25
 	var limit := 0.55 + 0.35 * aggression
-	vehicle.boost_in = straight and vehicle.heat < limit and speed > 12.0 and vehicle.grounded
+	# Hysteresis: once on, hold it until the straight ends or the engine is hot; once off, let
+	# it cool well down before the next burst. No flickering the button every frame.
+	if vehicle.boost_in:
+		vehicle.boost_in = straight and vehicle.heat < limit and vehicle.grounded
+	else:
+		vehicle.boost_in = straight and vehicle.heat < limit - 0.35 and speed > 12.0 and vehicle.grounded
 
 	# Turned round (after a spin or a landing gone wrong): three-point turn.
 	if absf(angle) > 2.0 and speed < 8.0 and vehicle.grounded:

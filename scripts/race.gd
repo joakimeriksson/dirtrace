@@ -319,33 +319,56 @@ func _on_wrecked(reason: String, v: Vehicle) -> void:
 	add_child(explosion)
 	explosion.global_position = v.global_position
 	explosion.burst(v, big)
+	var where := v.global_position
 	if v == player:
 		Sfx.play("wreck" if big else "explosion", 1.0, 0.0)
 		camera.shake(1.4)
 		hud.wrecked(reason)
 	else:
-		Sfx.play_at("wreck" if big else "explosion", v.global_position, 1.0, 0.0, 40.0)
+		Sfx.play_at("wreck" if big else "explosion", where, 1.0, 0.0, 40.0)
+	# Bits of the car coming back down a moment later.
+	get_tree().create_timer(0.35).timeout.connect(func():
+		Sfx.play_at("debris", where, 1.0, 0.0 if v == player else -4.0, 25.0, 1.0 if big else 0.7, v == player))
 
 
 func _on_landed(impact: float, v: Vehicle) -> void:
 	if impact < 5.0:
 		return
 	var strength := clampf(impact / 20.0, 0.2, 1.0)
+	var sound: String = {"rig": "landing_rig", "bike": "landing_bike"}.get(v.def.id, "landing")
 	if v == player:
-		Sfx.play("landing", 1.0, -4.0 + strength * 5.0, strength)
+		Sfx.play(sound, 1.0, -4.0 + strength * 5.0, strength)
 		camera.shake(0.25 + strength * 0.6)
 	else:
-		Sfx.play_at("landing", v.global_position, 1.0, -4.0 + strength * 4.0, 18.0, strength)
+		Sfx.play_at(sound, v.global_position, 1.0, -4.0 + strength * 4.0, 18.0, strength)
+
+
+## Which crash sound fits what was hit, and how hard.
+static func _hit_sound(v: Vehicle, strength: float) -> String:
+	match v.hit_kind:
+		"vehicle":
+			return "car_tbone" if strength > 0.6 else "car_hit"
+		"rock":
+			return "rock_hit" if strength > 0.3 else "pebble"
+		"metal":
+			return "car_hit"
+		"rubber":
+			return "wall_hit"
+	# The ground: only a hard one is worth a sound, and it's the body rolling over.
+	return "rollover" if strength > 0.5 else ""
 
 
 func _on_hit(strength: float, v: Vehicle) -> void:
+	var sound := _hit_sound(v, strength)
+	if sound == "":
+		return
 	if v == player:
-		Sfx.play("car_hit", 1.0, -2.0 + strength * 6.0, strength)
+		Sfx.play(sound, 1.0, -2.0 + strength * 6.0, strength)
 		camera.shake(0.3 + strength * 0.8)
 		if Settings.get_value("game/rumble"):
 			Input.start_joy_vibration(0, 0.4 * strength, 0.8 * strength, 0.25)
 	else:
-		Sfx.play_at("car_hit", v.global_position, 1.0, -4.0 + strength * 6.0, 14.0, strength)
+		Sfx.play_at(sound, v.global_position, 1.0, -4.0 + strength * 6.0, 14.0, strength)
 
 
 func _unhandled_input(event: InputEvent) -> void:

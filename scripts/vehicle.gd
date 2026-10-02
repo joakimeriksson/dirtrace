@@ -58,6 +58,9 @@ var slip := 0.0                ## 0..1 across the wheels: wheelspin plus sliding
 var dirt := 0.0                ## 0..1 dust and mud caked on the body
 var mud := 0.0                 ## 0..1 of that which is wet mud
 var frame_hint := 0            ## nearest track frame, kept by the race
+## What the last hit was against: "vehicle", "rock", "metal", "rubber" or "ground". Scenery
+## bodies say which with a "sound" meta; anything else counts as ground.
+var hit_kind := "ground"
 var progress := 0.0            ## laps done + fraction, kept by the race
 var wheels: Array = []         ## per-wheel state, see _make_wheel
 
@@ -74,6 +77,7 @@ var _prev_vel := Vector3.ZERO
 var _flip_time := 0.0
 var _wreck_time := 0.0
 var _hit_quiet := 0.0
+var _boost_quiet := 0.0
 var _warned := false
 var _static_comp := 0.0
 var _gravity := 14.0
@@ -422,7 +426,9 @@ func _update_boost(delta: float, throttle: float) -> void:
 		heat = maxf(heat - delta * (WET_COOL_RATE if wet and grounded else COOL_RATE), 0.0)
 		if heat < 0.7:
 			_warned = false
-	if boosting and not was:
+	_boost_quiet -= delta
+	if boosting and not was and _boost_quiet <= 0.0:
+		_boost_quiet = 1.5   # one whoosh per burst, however the driver feathers the button
 		if is_player:
 			Sfx.play("boost", 1.0, -2.0)
 		else:
@@ -434,7 +440,10 @@ func _update_engine(throttle: float, drive: float, delta: float) -> void:
 	var n: int = def.gears
 	var s := clampf(absf(speed) / (def.top_speed * 1.05), 0.0, 1.0)
 	var target_rpm: float
-	if not grounded or slip > 0.5:
+	if controls_locked:
+		# On the grid: free revving, blip the throttle and the engine answers.
+		target_rpm = 0.12 + 0.75 * throttle_in
+	elif not grounded or slip > 0.5:
 		# In the air or spinning up: the engine is free to rev.
 		target_rpm = 0.25 + 0.75 * throttle
 	else:
@@ -546,6 +555,7 @@ func _check_crash(vel: Vector3, delta: float) -> void:
 	var eff := Vector2(dv.x, dv.z).length() + absf(dv.y) * 0.35
 	if eff > 4.0 and _hit_quiet <= 0.0 and get_contact_count() > 0:
 		_hit_quiet = 0.25
+		hit_kind = _contact_kind()
 		hit.emit(clampf(eff / def.crash_dv, 0.0, 1.0))
 		damage = minf(damage + eff / def.crash_dv * 0.25, 1.0)
 	if not is_wrecked and eff > def.crash_dv:
@@ -554,6 +564,16 @@ func _check_crash(vel: Vector3, delta: float) -> void:
 
 func _on_body_entered(_body: Node) -> void:
 	pass
+
+
+func _contact_kind() -> String:
+	var kind := "ground"
+	for body in get_colliding_bodies():
+		if body is Vehicle:
+			return "vehicle"
+		if body.has_meta("sound"):
+			kind = body.get_meta("sound")
+	return kind
 
 
 func wreck(reason: String) -> void:

@@ -67,9 +67,10 @@ Not yet tested:
 
 1. **AI crash corner**: AI racers often wreck at the corner after the mud and water section (main samples ~890–960).
 2. **Bike crash rate**: bikes lead the pack but crash a lot more than the other classes.
-3. **Engine revs**: the engine sound follows the throttle with its own inertia. Gear shifts are faked until gamesynth takes an RPM input.
-4. **Tyre sound**: tyre audio is a stopgap model, waiting for a built-in tyre generator in gamesynth.
+3. ~~Engine revs~~: fixed. The engine now gets the geared RPM from gamesynth's external RPM input.
+4. ~~Tyre sound~~: fixed. The built-in `tyre` generator replaces the stopgap model.
 5. **Fresh checkout**: needs `python3 tools/pack_terrain_textures.py` before the first launch, because the packed terrain textures are git-ignored.
+7. ~~Distant mountains swim~~ as the camera moves: fixed. Each terrain vertex now reads a pre-filtered height that matches its spacing, which cuts the measured shift about 5×.
 6. **Untuned**: the wreck threshold, boost timing and camera distances have never been tuned by a human player.
 
 ## Next phase
@@ -97,11 +98,11 @@ where feel matters.
 - [ ] Takedowns: ramming a rival into a wreck shows on the HUD and counts in the results.
 
 ### 3. Sound
-- [ ] Send `docs/gamesynth_requests.md` to the gamesynth session. Which session is it?
-- [ ] When gamesynth ships the features:
-  - feed the engine the geared RPM directly
-  - swap in the built-in tyre generator
-  - add the metal-crash, splash and debris event sounds
+- [x] gamesynth requests delivered (3f9b6d0) and wired in:
+  - geared RPM and the new engine presets
+  - the tyre generator
+  - metal-crash, rock, landing-thud, splash and debris sounds
+  - canyon wind and the festival crowd at the start line
 - [ ] A listening pass on the mix: engine levels, the music ducking under the player's own engine, the rivals' Doppler as they pass.
 
 ### 4. Look and feel
@@ -131,6 +132,6 @@ where feel matters.
 
 ## Open questions for you
 
-1. Which of the four music takes do you want, or should I generate more?
+1. Music: round 2 has four grunge × drum'n'bass takes at 170–176 bpm (`race_dnb*`). Which take stays?
 2. Which session should get the gamesynth requests?
 3. Is the order of the next phase right, or should looks come before AI and race quality?
