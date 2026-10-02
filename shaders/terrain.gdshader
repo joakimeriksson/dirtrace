@@ -1,5 +1,5 @@
 shader_type spatial;
-// Desert terrain. A camera-following grid displaced by two heightmaps: the 1 m map over the
+// Desert terrain. A camera-following clipmap displaced by two heightmaps: the 1 m map over the
 // arena and an 8 m map out to the horizon. Materials (Texture2DArray layers):
 //   0 red sand road, 1 sandy gravel ground, 2 cracked rock cliffs, 3 rocky trail,
 //   4 muddy tracks, 5 wind-blown sand.
@@ -14,20 +14,22 @@ uniform sampler2DArray normals : hint_normal, filter_linear_mipmap_anisotropic, 
 uniform float fine_size = 1536.0;
 uniform float far_size = 1024.0;
 uniform float far_res = 8.0;
-// The grid's shape (see Terrain._grid_mesh), so a vertex knows how far it is from its neighbours.
-uniform float grid_reach = 3800.0;
-uniform float grid_half = 192.0;
-uniform float grid_near = 1.0;
+// Half the cell count of a clipmap level (see Terrain): vertices at |x| or |z| == grid_half are
+// on the level's border.
+uniform float grid_half = 80.0;
+// Per level: whether its border matches the next coarser level, and the rectangle (min x, min z,
+// max x, max z) covered by the finer level inside it, which this level doesn't draw.
+instance uniform float morph = 0.0;
+instance uniform vec4 hole = vec4(1.0, 1.0, -1.0, -1.0);
 uniform vec3 strata_tint : source_color = vec3(0.86, 0.6, 0.44);
 uniform float tint_strength = 0.35;
 
 varying vec3 world_pos;
 varying float fine_weight;
 
-// `spacing` is the distance between the vertices doing the sampling. Sampling a heightmap much
-// finer than that picks up whichever bump each vertex lands on, and as the grid slides with the
-// camera the far ridges change shape ("swimming"). Reading the mip level that matches the
-// spacing filters those bumps out first, so a vertex sliding a few metres barely moves.
+// `spacing` is the distance between the vertices doing the sampling: each clipmap level reads
+// the mip level that matches its own spacing, so coarse levels show a smoothed landscape
+// instead of whichever bump each vertex happens to land on.
 float fine_h(vec2 p, float spacing) {
 	vec2 uv = (p + vec2(fine_size * 0.5)) / fine_size;
 	return textureLod(height_fine, uv, max(log2(spacing), 0.0)).r;
@@ -57,17 +59,32 @@ float height_at(vec2 p) {
 	return height_lod(p, 1.0);
 }
 
-// Vertex spacing at a point of the grid: the grid is x = (a|u| + (1-a)|u|^3) * reach.
-float grid_spacing(vec2 local) {
-	float d = max(abs(local.x), abs(local.y)) / grid_reach;
-	float a = grid_near * grid_half / grid_reach;
-	float u = pow(clamp(d, 0.0, 1.0), 1.0 / 3.0);
-	return max((a + 3.0 * (1.0 - a) * u * u) * grid_reach / grid_half, grid_near);
-}
-
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float h = height_lod(wp.xz, grid_spacing(VERTEX.xz) * 1.5);
+	float s = length(MODEL_MATRIX[0].xyz);
+	float h;
+	bool edge_x = abs(VERTEX.x) > grid_half - 0.5;   // on a border that runs along z
+	bool edge_z = abs(VERTEX.z) > grid_half - 0.5;   // on a border that runs along x
+	if (morph > 0.5 && (edge_x || edge_z)) {
+		// Border vertices take the height of the next coarser level's surface, so the two
+		// levels meet without a gap: where this vertex is also a coarse vertex, the coarse
+		// height; where it sits halfway between two, the average of those two.
+		vec2 k = round((wp.xz - vec2(0.5)) / s);
+		vec2 odd = mod(abs(k), 2.0);
+		vec2 dir = vec2(0.0);
+		if (edge_x && odd.y > 0.5) {
+			dir = vec2(0.0, s);
+		} else if (edge_z && odd.x > 0.5) {
+			dir = vec2(s, 0.0);
+		}
+		if (dir != vec2(0.0)) {
+			h = 0.5 * (height_lod(wp.xz - dir, s * 2.0) + height_lod(wp.xz + dir, s * 2.0));
+		} else {
+			h = height_lod(wp.xz, s * 2.0);
+		}
+	} else {
+		h = height_lod(wp.xz, s);
+	}
 	VERTEX.y = h - MODEL_MATRIX[3].y;
 	world_pos = vec3(wp.x, h, wp.z);
 	fine_weight = fine_mix(wp.xz);
@@ -118,6 +135,9 @@ vec3 ts_to_world_top(vec3 t, vec3 n) {
 
 void fragment() {
 	vec2 p = world_pos.xz;
+	if (p.x > hole.x && p.y > hole.y && p.x < hole.z && p.y < hole.w) {
+		discard;
+	}
 	// Surface normal from the heightmap, sampled at a spacing that suits the distance.
 	float dist = length(world_pos - CAMERA_POSITION_WORLD);
 	float e = fine_weight > 0.5 ? 1.0 : far_res;

@@ -18,6 +18,8 @@ const DUST_COLORS := {
 
 
 func _ready() -> void:
+	# The emitters jump from contact point to contact point: nothing here should be eased.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	# Rear wheels kick up the dust (and all of them on a bike, there are only two).
 	for w in vehicle.wheels:
 		if w.drive or vehicle.def.get("bike", false):

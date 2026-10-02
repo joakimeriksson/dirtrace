@@ -11,6 +11,8 @@ extends Camera3D
 @export var height := 2.4
 @export var look_ahead := 8.0
 @export var follow_speed := 9.0
+@export var focus_follow := 7.0    ## how quickly the framing follows the vehicle up and down
+@export var height_follow := 5.0   ## how quickly the camera itself rises and falls
 @export var turn_follow := 3.5
 @export var base_fov := 70.0
 @export var speed_fov := 22.0
@@ -21,6 +23,7 @@ var mode := 0
 var _shake := 0.0
 var _heading := Vector3.FORWARD
 var _pos := Vector3.ZERO
+var _focus := Vector3.ZERO
 var _size := 1.0
 
 
@@ -44,9 +47,11 @@ func _ready() -> void:
 func _snap() -> void:
 	var t := target.global_transform
 	_heading = _flat(-t.basis.z)
+	_focus = t.origin
 	_pos = t.origin - _heading * distance * _size + Vector3.UP * height * _size
 	global_position = _pos
 	look_at(t.origin + _heading * look_ahead, Vector3.UP)
+	reset_physics_interpolation()   # a cut, not a pan from the old view
 
 
 static func _flat(v: Vector3) -> Vector3:
@@ -109,19 +114,31 @@ func _physics_process(delta: float) -> void:
 		global_position = t.origin + t.basis.y * 1.2 * _size + (-t.basis.z) * 0.6
 		look_at(global_position - t.basis.z * 10.0, t.basis.y.lerp(Vector3.UP, 0.5))
 	else:
+		# What the camera frames: the vehicle, with the suspension's bobbing eased out of its
+		# height, so every bump under the wheels doesn't nod the whole picture.
+		_focus.x = t.origin.x
+		_focus.z = t.origin.z
+		_focus.y = lerpf(_focus.y, t.origin.y, 1.0 - exp(-focus_follow * delta))
 		var dist: float = distance * _size * scale[0] * (1.0 + 0.12 * s)
-		var desired: Vector3 = t.origin - fwd * dist + Vector3.UP * height * _size * scale[1]
-		# Follow in the vehicle's frame of motion, so the gap doesn't stretch with speed.
-		_pos += target.linear_velocity * delta
-		_pos = _pos.lerp(desired, 1.0 - exp(-follow_speed * delta))
-		# Never let the camera sink below the ground under it.
+		var desired: Vector3 = _focus - fwd * dist + Vector3.UP * height * _size * scale[1]
+		# Stay clear of the ground: lift the spot it's heading for rather than snapping the
+		# camera up when it's already too low.
 		var space := get_world_3d().direct_space_state
-		var q := PhysicsRayQueryParameters3D.create(_pos + Vector3.UP * 30.0, _pos + Vector3.DOWN * 5.0, 1)
+		var q := PhysicsRayQueryParameters3D.create(desired + Vector3.UP * 40.0, desired + Vector3.DOWN * 10.0, 1)
 		var hit := space.intersect_ray(q)
-		if not hit.is_empty() and _pos.y < hit.position.y + 1.0:
-			_pos.y = hit.position.y + 1.0
+		var floor_y := -INF
+		if not hit.is_empty():
+			floor_y = hit.position.y
+			desired.y = maxf(desired.y, floor_y + 1.6)
+		# Follow in the vehicle's frame of motion, so the gap doesn't stretch with speed.
+		_pos += Vector3(vel.x, 0.0, vel.z) * delta
+		var k := 1.0 - exp(-follow_speed * delta)
+		_pos.x = lerpf(_pos.x, desired.x, k)
+		_pos.z = lerpf(_pos.z, desired.z, k)
+		_pos.y = lerpf(_pos.y, desired.y, 1.0 - exp(-height_follow * delta))
+		_pos.y = maxf(_pos.y, floor_y + 0.6)
 		global_position = _pos
-		look_at(t.origin + fwd * look_ahead + Vector3.UP * 0.8, Vector3.UP)
+		look_at(_focus + fwd * look_ahead + Vector3.UP * 0.8, Vector3.UP)
 	if _shake > 0.001:
 		h_offset = randf_range(-1.0, 1.0) * _shake * shake_strength
 		v_offset = randf_range(-1.0, 1.0) * _shake * shake_strength

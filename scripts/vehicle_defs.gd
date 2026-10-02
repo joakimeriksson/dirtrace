@@ -106,6 +106,9 @@ const BIKE := {
 	"air_control": 2.6,
 	"crash_dv": 19.0,
 	"bike": true,
+	## Rotational inertia as if the bike were a box this big. Its real shape (narrow, 240 kg)
+	## spins up from every bump; a bike and rider resist that far more than a thin box does.
+	"inertia_box": Vector3(1.6, 1.2, 2.4),
 	"lean_max": 0.75,    ## radians of lean in a fast turn
 	"engine": ["combustion", "Dirt bike 2-stroke", {"engine/rev_limiter": 1.0}],
 	"gears": 5,

@@ -27,6 +27,8 @@ var _spot: Transform3D
 
 
 func _ready() -> void:
+	# Everything here is moved per frame, not per physics tick.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	track = Track.load_from(Race.TRACK_DIR)
 	WorldEnv.build(self)
 	terrain = Terrain.new()

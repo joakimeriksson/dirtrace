@@ -115,7 +115,9 @@ func _spawn_vehicles() -> void:
 		v.respawn_query = _respawn_for
 		v.reset_query = _reset_for
 		add_child(v)
-		v.global_transform = track.grid_slot(slot)
+		# Standing on its wheels on the slope, not dropped in from above.
+		v.global_transform = terrain.stand_on(track.grid_slot(slot), 0.03)
+		v.reset_physics_interpolation()
 		v.controls_locked = true
 		if g.player and not Game.autopilot():
 			var d := PlayerDriver.new()
@@ -167,9 +169,8 @@ func _reset_for(v: Vehicle) -> Transform3D:
 	var lat := clampf(track.lateral(v.global_position, st), -half, half)
 	var f := line.frame(i)
 	var p := f.origin + line.rights[i] * lat
-	p.y = terrain.height_at(p.x, p.z) + 1.2
 	var flat_fwd := Vector3(-f.basis.z.x, 0.0, -f.basis.z.z).normalized()
-	return Transform3D(Basis.looking_at(flat_fwd, Vector3.UP), p)
+	return terrain.stand_on(Transform3D(Basis.looking_at(flat_fwd, Vector3.UP), p), 0.15)
 
 
 func _respawn_for(v: Vehicle) -> Transform3D:
@@ -187,9 +188,7 @@ func _respawn_for(v: Vehicle) -> Transform3D:
 		back.index = track.main.at(int(st.index) + shift)
 	_respawns[v] = [race_time, int(st.main) + maxi(shift, 0)]
 	_last_good[v] = back
-	var t := track.respawn_transform(back, 0.0)
-	t.origin.y = terrain.height_at(t.origin.x, t.origin.z) + 1.4
-	return t
+	return terrain.stand_on(track.respawn_transform(back, 0.0), 0.15)
 
 
 func _physics_process(delta: float) -> void:

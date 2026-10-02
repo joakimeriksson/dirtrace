@@ -28,6 +28,7 @@ static func of(tree: SceneTree) -> Debris:
 func add(body: RigidBody3D, xform: Transform3D, kind: String, life: float) -> void:
 	add_child(body)
 	body.global_transform = xform
+	body.reset_physics_interpolation()
 	body.add_to_group("debris")
 	body.contact_monitor = true
 	body.max_contacts_reported = 2
@@ -86,7 +87,7 @@ func _sink(p: Dictionary) -> void:
 	body.freeze = true
 	body.collision_layer = 0
 	body.collision_mask = 0
-	var tw := create_tween()
+	var tw := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	tw.tween_property(body, "global_position", body.global_position + Vector3.DOWN * 2.0, 3.0)
 	tw.tween_callback(body.queue_free)
 

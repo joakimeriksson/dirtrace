@@ -11,6 +11,7 @@ extends Node
 @export var takes_branch := 0.5     ## chance of taking the branch each lap
 
 var race: Node        ## the Race, for the track and the vehicle's track state
+var _steer_out := 0.0
 var _stuck := 0.0
 var _lost := 0.0
 var _reverse := 0.0
@@ -125,6 +126,9 @@ func _physics_process(delta: float) -> void:
 		steer = -steer
 	if not vehicle.grounded:
 		steer = 0.0   # no twisting in mid-air: land straight
+	# Hands on the wheel, not a switch: ease to the new steering angle.
+	_steer_out = lerpf(_steer_out, steer, 1.0 - exp(-(9.0 if bike else 12.0) * delta))
+	steer = _steer_out
 	vehicle.throttle_in = throttle
 	vehicle.brake_in = brake
 	vehicle.steer_in = steer

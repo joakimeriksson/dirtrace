@@ -12,6 +12,7 @@ var size := 1.0
 
 func burst(at: Vector3, p_size: float) -> void:
 	size = p_size
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	global_position = at
 	_flash()
 	_fireball()

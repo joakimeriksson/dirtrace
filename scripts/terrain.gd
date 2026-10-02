@@ -2,12 +2,16 @@ class_name Terrain
 extends Node3D
 
 ## The baked terrain of a track (see tools/track/bake_track.py): a heightmap collider for the
-## arena, and a camera-following grid mesh that the terrain shader displaces from the same
+## arena, and a camera-following clipmap that the terrain shader displaces from the same
 ## heights, out to the far mountains. Also answers "what's the ground here?" for the tyres.
 
-const GRID := 384          ## grid cells per side
-const NEAR_SPACING := 1.0  ## metres between vertices under the camera
-const REACH := 3800.0      ## metres from the camera to the grid's edge
+## The visible ground is a geometry clipmap: nested square grids around the camera, each with
+## twice the spacing of the one inside it (1 m, 2 m, 4 m ... 64 m).
+const CELLS := 160           ## cells per side of each level; a multiple of 4
+const LEVELS := 7            ## the outermost reaches CELLS / 2 * 64 m = 5 km
+## The heightmap's samples sit at half-metre positions (k + 0.5), and so do the vertices of
+## the finest level: under the camera the drawn ground is exactly the ground the wheels feel.
+const LATTICE_ORIGIN := 0.5
 
 var fine_size := 1536
 var far_size := 1024
@@ -15,7 +19,7 @@ var far_res := 8.0
 var heights := PackedFloat32Array()
 var splat_image: Image
 var water: Array = []       ## [{center: Vector3, radius: float}]
-var _mesh: MeshInstance3D
+var _levels: Array[MeshInstance3D] = []
 var _material: ShaderMaterial
 
 
@@ -57,7 +61,7 @@ func _build_collision() -> void:
 func _build_mesh(far: PackedFloat32Array, splat_tex: Texture2D) -> void:
 	var fine_img := Image.create_from_data(fine_size, fine_size, false, Image.FORMAT_RF, heights.to_byte_array())
 	var far_img := Image.create_from_data(far_size, far_size, false, Image.FORMAT_RF, far.to_byte_array())
-	# Mip pyramids: distant vertices read pre-filtered heights (see the shader's fine_h/far_h).
+	# Mip pyramids: each coarser level reads heights pre-filtered to its own spacing.
 	fine_img.generate_mipmaps()
 	far_img.generate_mipmaps()
 	_material = ShaderMaterial.new()
@@ -70,51 +74,50 @@ func _build_mesh(far: PackedFloat32Array, splat_tex: Texture2D) -> void:
 	_material.set_shader_parameter("fine_size", float(fine_size))
 	_material.set_shader_parameter("far_size", float(far_size))
 	_material.set_shader_parameter("far_res", far_res)
-	_material.set_shader_parameter("grid_reach", REACH)
-	_material.set_shader_parameter("grid_half", GRID / 2.0)
-	_material.set_shader_parameter("grid_near", NEAR_SPACING)
-	_mesh = MeshInstance3D.new()
-	_mesh.name = "TerrainMesh"
-	_mesh.mesh = _grid_mesh()
-	_mesh.material_override = _material
-	# The shader moves every vertex, so the real bounds are unknown: never cull it.
-	_mesh.custom_aabb = AABB(Vector3(-REACH, -200.0, -REACH), Vector3(REACH * 2.0, 1200.0, REACH * 2.0))
-	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	add_child(_mesh)
+	_material.set_shader_parameter("grid_half", CELLS / 2.0)
+	var full := _level_mesh(false)
+	var ring := _level_mesh(true)
+	for level in LEVELS:
+		var mi := MeshInstance3D.new()
+		mi.name = "Level%d" % level
+		mi.mesh = full if level == 0 else ring
+		mi.material_override = _material
+		# The shader sets every vertex's height, so the real bounds are unknown: never cull it.
+		var half := CELLS / 2.0 + 1.0
+		mi.custom_aabb = AABB(Vector3(-half, -300.0, -half), Vector3(half * 2.0, 1500.0, half * 2.0))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# The levels jump from one lattice position to the next: never slide between them.
+		mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		mi.set_instance_shader_parameter("morph", 1.0 if level < LEVELS - 1 else 0.0)
+		add_child(mi)
+		_levels.append(mi)
+	follow(Vector3.ZERO)
 
 
-## A square grid whose spacing grows with distance from the centre: 1 m under the camera,
-## tens of metres at the horizon. Vertex positions are warped, the topology is regular.
-func _grid_mesh() -> ArrayMesh:
-	var n := GRID + 1
-	var half := GRID / 2.0
-	var a := NEAR_SPACING * half / REACH
+## One clipmap level: a regular grid of CELLS x CELLS unit cells centred on the origin, scaled
+## to the level's spacing by its node. Rings leave out the middle, which the finer level
+## always covers. The diagonal runs the same way as the physics heightfield's triangles.
+func _level_mesh(ring: bool) -> ArrayMesh:
+	var n := CELLS + 1
+	var half := CELLS / 2
 	var verts := PackedVector3Array()
 	verts.resize(n * n)
 	for j in n:
-		var v := (j - half) / half
-		var z := signf(v) * (a * absf(v) + (1.0 - a) * pow(absf(v), 3.0)) * REACH
 		for i in n:
-			var u := (i - half) / half
-			var x := signf(u) * (a * absf(u) + (1.0 - a) * pow(absf(u), 3.0)) * REACH
-			verts[j * n + i] = Vector3(x, 0.0, z)
+			verts[j * n + i] = Vector3(i - half, 0.0, j - half)
+	# The finer level spans the middle half, give or take one cell depending on how the two
+	# levels are snapped; cells further in than that are never seen.
+	var keep_out := CELLS / 4 - 2
 	var idx := PackedInt32Array()
-	idx.resize(GRID * GRID * 6)
-	var k := 0
-	for j in GRID:
-		for i in GRID:
+	for j in CELLS:
+		for i in CELLS:
+			if ring and i - half >= -keep_out and i - half < keep_out and j - half >= -keep_out and j - half < keep_out:
+				continue
 			var a0 := j * n + i
 			var a1 := a0 + 1
 			var b0 := a0 + n
 			var b1 := b0 + 1
-			# Alternate the diagonal for a less directional look.
-			if (i + j) % 2 == 0:
-				idx[k] = a0; idx[k + 1] = a1; idx[k + 2] = b1
-				idx[k + 3] = a0; idx[k + 4] = b1; idx[k + 5] = b0
-			else:
-				idx[k] = a0; idx[k + 1] = a1; idx[k + 2] = b0
-				idx[k + 3] = a1; idx[k + 4] = b1; idx[k + 5] = b0
-			k += 6
+			idx.append_array([a0, a1, b1, a0, b1, b0])
 	var normals := PackedVector3Array()
 	normals.resize(n * n)
 	normals.fill(Vector3.UP)
@@ -128,12 +131,31 @@ func _grid_mesh() -> ArrayMesh:
 	return mesh
 
 
-## Keep the grid centred under the camera, snapped to the far map's spacing so the coarse
-## vertices don't swim as it moves.
+## Centre the clipmap on the camera. Level L's vertices only ever sit on its own lattice
+## (LATTICE_ORIGIN + k * spacing), and it moves in steps of two cells so that lattice lines up
+## with the next coarser level: a vertex shows the same height wherever the camera is, so
+## nothing changes shape as you drive.
 func follow(camera_pos: Vector3) -> void:
-	if _mesh:
-		var snap := far_res
-		_mesh.global_position = Vector3(snappedf(camera_pos.x, snap), 0.0, snappedf(camera_pos.z, snap))
+	var prev_center := Vector2.ZERO
+	var prev_half := 0.0
+	for level in _levels.size():
+		var spacing := float(1 << level)
+		var step := spacing * 2.0
+		var center := Vector2(
+			LATTICE_ORIGIN + roundf((camera_pos.x - LATTICE_ORIGIN) / step) * step,
+			LATTICE_ORIGIN + roundf((camera_pos.z - LATTICE_ORIGIN) / step) * step)
+		var mi: MeshInstance3D = _levels[level]
+		mi.transform = Transform3D(Basis.from_scale(Vector3(spacing, 1.0, spacing)), Vector3(center.x, 0.0, center.y))
+		# The part of this level that the finer one covers is not drawn. The finer level's
+		# border vertices match this level's surface exactly, and the hole stops a hair short
+		# of that border so no gap can open between the two.
+		var hole := Vector4(1.0, 1.0, -1.0, -1.0)
+		if level > 0:
+			var inner := prev_half - spacing * 0.125
+			hole = Vector4(prev_center.x - inner, prev_center.y - inner, prev_center.x + inner, prev_center.y + inner)
+		mi.set_instance_shader_parameter("hole", hole)
+		prev_center = center
+		prev_half = CELLS / 2.0 * spacing
 
 
 func height_at(x: float, z: float) -> float:
@@ -153,6 +175,17 @@ func height_at(x: float, z: float) -> float:
 func normal_at(x: float, z: float) -> Vector3:
 	var e := 1.0
 	return Vector3(height_at(x - e, z) - height_at(x + e, z), 2.0 * e, height_at(x, z - e) - height_at(x, z + e)).normalized()
+
+
+## A transform standing on the ground at `t`'s position, `lift` metres up, tilted to the slope
+## and keeping `t`'s heading: where to put a vehicle so it starts on its wheels, already settled.
+func stand_on(t: Transform3D, lift: float) -> Transform3D:
+	var p := t.origin
+	var up := normal_at(p.x, p.z)
+	var fwd := -t.basis.z
+	fwd = (fwd - up * fwd.dot(up)).normalized()
+	var right := fwd.cross(up)
+	return Transform3D(Basis(right, up, -fwd), Vector3(p.x, height_at(p.x, p.z) + lift, p.z))
 
 
 ## The splat at a world position: r road, g mud, b across-track, a rock line.

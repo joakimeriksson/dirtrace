@@ -71,6 +71,7 @@ var surface_query: Callable
 var respawn_query: Callable
 ## func(vehicle) -> Transform3D, where a manual reset puts it: on the road where it is now.
 var reset_query: Callable
+var _anchor := Vector3.INF   ## where it's parked (see _hold_still), INF when rolling
 var _ghost := 0.0
 var _tyre_drag := 0.0
 var _reset_quiet := 0.0
@@ -86,6 +87,7 @@ var _hidden: Array[Node3D] = []
 var _layers := Vector2i(2, 1 | 2)
 var _visual_base := Transform3D.IDENTITY
 var _lean := 0.0   ## bikes: visual lean angle, + to the right
+var _yaw_rate := 0.0
 var _steer := 0.0
 var _prev_vel := Vector3.ZERO
 var _flip_time := 0.0
@@ -121,6 +123,9 @@ func _ready() -> void:
 	continuous_cd = true
 	_static_comp = mass * _gravity / (def.wheels.size() * def.spring)
 	_build_visual()
+	if def.has("inertia_box"):
+		var ib: Vector3 = def.inertia_box
+		inertia = Vector3(ib.y * ib.y + ib.z * ib.z, ib.x * ib.x + ib.z * ib.z, ib.x * ib.x + ib.y * ib.y) * mass / 12.0
 	RiderRig.attach(self)
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, _mount_height() + def.com_y, 0.0)
@@ -295,6 +300,7 @@ func _physics_process(delta: float) -> void:
 			drive += def.drive_force * 0.7 * (1.0 - over)
 	_update_engine(throttle, drive, delta)
 	_suspension(delta, drive, brake, handbrake_in and not controls_locked)
+	_hold_still(delta, throttle, reversing)
 
 	apply_central_force(-linear_velocity * linear_velocity.length() * mass * 0.0003)
 	if grounded:
@@ -309,6 +315,7 @@ func _physics_process(delta: float) -> void:
 	_stability(delta, b, steer)
 	_track_flip(delta, up)
 	_accumulate_dirt(delta, speed_ratio)
+	_update_wheel_visuals(delta)
 
 
 ## The four (or two) struts: spring, damper, and the tyre's friction circle.
@@ -427,6 +434,38 @@ func _suspension(delta: float, drive: float, brake: float, handbrake: bool) -> v
 	airtime = 0.0 if grounded else airtime + delta
 
 
+## Standing still should mean still. Tyre grip here only resists sliding speed, which on its
+## own lets a parked vehicle creep downhill for ever; so a vehicle that has come to rest with no
+## throttle is pinned to the spot by a spring, like static friction, until it is driven or
+## shoved off it.
+func _hold_still(delta: float, throttle: float, reversing: bool) -> void:
+	var want := wheels_on_ground >= wheels.size() - 1 and throttle < 0.05 and not reversing
+	if not want:
+		_anchor = Vector3.INF
+		return
+	if _anchor == Vector3.INF:
+		if linear_velocity.length() > 0.6:
+			return
+		_anchor = global_position
+	var up := Vector3.ZERO
+	for w in wheels:
+		if w.contact:
+			up += w.normal
+	up = up.normalized()
+	var off := _anchor - global_position
+	off -= up * off.dot(up)
+	var v := linear_velocity - up * linear_velocity.dot(up)
+	# Spring back to the spot, and carry the part of gravity that pulls along the slope.
+	var pull := Vector3.DOWN * _gravity
+	pull -= up * pull.dot(up)
+	var force := (off * 120.0 - v * 22.0 - pull) * mass
+	if off.length() > 0.5 or force.length() > mass * _gravity * def.grip * 1.1:
+		_anchor = Vector3.INF   # too steep, or knocked away: it slides
+		return
+	apply_central_force(force)
+	angular_velocity -= up * angular_velocity.dot(up) * minf(delta * 10.0, 1.0)
+
+
 func _surface_at(p: Vector3) -> int:
 	if surface_query.is_valid():
 		return surface_query.call(p)
@@ -540,10 +579,11 @@ func _self_right(delta: float, b: Basis) -> void:
 func _bike_balance(delta: float, b: Basis, steer: float) -> void:
 	var target := 0.0
 	if grounded:
-		var yaw_rate := angular_velocity.dot(b.y)
-		target = atan(-speed * yaw_rate / _gravity) * 0.9 + steer * 0.2 * clampf(absf(speed) / 10.0, 0.0, 1.0)
+		# From the turn rate, eased: the raw rate twitches with every bump and steering dab.
+		_yaw_rate = lerpf(_yaw_rate, angular_velocity.dot(b.y), clampf(delta * 5.0, 0.0, 1.0))
+		target = atan(-speed * _yaw_rate / _gravity) * 0.9 + _steer * 0.25 * clampf(absf(speed) / 10.0, 0.0, 1.0)
 		target = clampf(target, -def.lean_max, def.lean_max)
-	_lean = lerpf(_lean, target, clampf(delta * 8.0, 0.0, 1.0))
+	_lean = lerpf(_lean, target, clampf(delta * 5.0, 0.0, 1.0))
 	var fwd := -b.z
 	var ground_up := Vector3.UP
 	if grounded:
@@ -556,7 +596,7 @@ func _bike_balance(delta: float, b: Basis, steer: float) -> void:
 	# air the hold levels it so it lands on both pairs.
 	var err := b.y.cross(ground_up).dot(fwd)
 	var roll_rate := angular_velocity.dot(fwd)
-	angular_velocity += fwd * (err * 12.0 - roll_rate * 3.0) * delta
+	angular_velocity += fwd * (err * 14.0 - roll_rate * 9.0) * delta
 
 
 func _track_flip(delta: float, up: Vector3) -> void:
@@ -658,6 +698,8 @@ func respawn() -> void:
 ## a ghost to other vehicles so it can't land on one.
 func _place(t: Transform3D, forward_speed: float) -> void:
 	global_transform = t
+	reset_physics_interpolation()   # a jump, not a slide from where it was
+	_anchor = Vector3.INF
 	linear_velocity = -t.basis.z * forward_speed
 	angular_velocity = Vector3.ZERO
 	_prev_vel = linear_velocity
@@ -669,7 +711,7 @@ func _place(t: Transform3D, forward_speed: float) -> void:
 	_warned = false
 	for w in wheels:
 		w.comp = 0.0
-		w.length = def.rest
+		w.length = def.rest - _static_comp
 
 
 func _tick_ghost(delta: float) -> void:
@@ -696,8 +738,7 @@ func _accumulate_dirt(delta: float, speed_ratio: float) -> void:
 		mud = maxf(mud - delta * 0.015, 0.0)   # mud dries to dust
 
 
-func _process(delta: float) -> void:
-	_update_wheel_visuals(delta)
+func _process(_delta: float) -> void:
 	for mi in _dirt_meshes:
 		mi.set_instance_shader_parameter("dirt", dirt)
 		mi.set_instance_shader_parameter("mud", mud)

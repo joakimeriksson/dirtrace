@@ -113,6 +113,7 @@ func _physics_process(delta: float) -> void:
 	var crouch_target := clampf(-_accel.y * 0.004, -0.04, 0.16)
 	_spring("_crouch", "_crouch_v", crouch_target, 60.0, 9.0, delta)
 	_stand = move_toward(_stand, 1.0 if airborne else 0.0, delta * (3.0 if airborne else 5.0))
+	_pose()
 
 
 func _spring(x: String, v: String, target: float, k: float, d: float, delta: float) -> void:
@@ -121,7 +122,7 @@ func _spring(x: String, v: String, target: float, k: float, d: float, delta: flo
 	set(x, float(get(x)) + vel * delta)
 
 
-func _process(_delta: float) -> void:
+func _pose() -> void:
 	if vehicle.is_wrecked or not (_seg.torso as Node3D).visible:
 		return
 	var pose := Basis(Vector3.BACK, -_roll) * Basis(Vector3.RIGHT, -_pitch * (1.0 - 0.5 * _stand))
