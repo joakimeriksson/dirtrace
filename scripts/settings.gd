@@ -28,6 +28,7 @@ var _dirty := false
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_engines_bus()
+	_ensure_tyres_bus()
 	# Eight engines, explosions and music can add up past full scale; catch it before it clips.
 	var limiter := AudioEffectHardLimiter.new()
 	limiter.ceiling_db = -1.0
@@ -92,6 +93,25 @@ func _ensure_engines_bus() -> void:
 	var index := AudioServer.bus_count - 1
 	AudioServer.set_bus_name(index, "Engines")
 	AudioServer.set_bus_send(index, "Master")
+
+
+## Tyre noise has its own bus with a steep low-pass: rolling and sliding on dirt should be a
+## dull roar under the engine, and whatever the generators do up top reads as hiss or crackle.
+const TYRE_CUTOFF_HZ := 1500.0
+
+
+func _ensure_tyres_bus() -> void:
+	if AudioServer.get_bus_index("Tyres") >= 0:
+		return
+	AudioServer.add_bus()
+	var index := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(index, "Tyres")
+	AudioServer.set_bus_send(index, "Engines")
+	var lp := AudioEffectLowPassFilter.new()
+	lp.cutoff_hz = TYRE_CUTOFF_HZ
+	lp.resonance = 0.5
+	lp.db = AudioEffectFilter.FILTER_24DB
+	AudioServer.add_bus_effect(index, lp)
 
 
 func _apply(key: String) -> void:

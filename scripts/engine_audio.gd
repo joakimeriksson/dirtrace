@@ -12,7 +12,7 @@ extends Node3D
 @export var master_db := -9.0
 @export var tyre_db := -12.0
 
-const TYRE_TWEAKS := {"gravel/crunch": 0.3, "gravel/stones": 0.08, "gravel/hz": 1500.0}
+const TYRE_TWEAKS := {"gravel/crunch": 0.2, "gravel/stones": 0.0, "gravel/hz": 1200.0, "slide/level": 0.45}
 ## How wet each surface is: in water and mud the dry tyre sound fades out for wet_tyres.toml.
 const WETNESS := {Vehicle.Surface.WATER: 1.0, Vehicle.Surface.MUD: 0.55}
 
@@ -58,7 +58,7 @@ func _ready() -> void:
 	var tyre = ClassDB.class_call_static("SoundGenerator", "create", "tyre")
 	if tyre and tyre.get_error() == "":
 		tyre.preset = "Knobbly"
-		_tyres = _player(tyre, tyre_db)
+		_tyres = _player(tyre, tyre_db, &"Tyres")
 		_tyres_pb = _tyres.get_stream_playback()
 		# The preset's gravel layers (sharp ~4 kHz stone ticks and crunch) read as rain or a
 		# crackling fire over a whole race; keep a little texture, much darker and quieter.
@@ -66,17 +66,17 @@ func _ready() -> void:
 			_tyres_pb.set_param(key, TYRE_TWEAKS[key])
 	var wet = ClassDB.class_call_static("SoundGenerator", "from_file", "res://audio/models/wet_tyres.toml")
 	if wet and wet.get_error() == "":
-		_wet = _player(wet, tyre_db + 2.0)
+		_wet = _player(wet, tyre_db + 2.0, &"Tyres")
 		_wet_pb = _wet.get_stream_playback()
 	vehicle.wrecked.connect(func(_r): _set_running(false))
 	vehicle.respawned.connect(func(): _set_running(true))
 
 
-func _player(stream: AudioStream, db: float) -> AudioStreamPlayer3D:
+func _player(stream: AudioStream, db: float, bus := &"Engines") -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
 	p.stream = stream
 	p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
-	p.bus = &"Engines" if AudioServer.get_bus_index("Engines") >= 0 else &"SFX"
+	p.bus = bus if AudioServer.get_bus_index(bus) >= 0 else &"SFX"
 	p.unit_size = 10.0 if not vehicle.is_player else 18.0
 	p.max_db = 3.0
 	p.max_distance = 450.0
