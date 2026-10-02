@@ -113,6 +113,7 @@ func _spawn_vehicles() -> void:
 		v.name = "Vehicle%d" % slot
 		v.surface_query = terrain.surface_at
 		v.respawn_query = _respawn_for
+		v.reset_query = _reset_for
 		add_child(v)
 		v.global_transform = track.grid_slot(slot)
 		v.controls_locked = true
@@ -156,6 +157,21 @@ func best_lap(v: Vehicle) -> float:
 	return _best_lap.get(v, 0.0)
 
 
+## A manual reset: the nearest point of the road, keeping roughly the same lane, sat on the
+## actual ground there.
+func _reset_for(v: Vehicle) -> Transform3D:
+	var st: Dictionary = _state[v]
+	var line := track.line_of(st)
+	var i: int = st.index
+	var half := line.width[i] * 0.5 - 2.0
+	var lat := clampf(track.lateral(v.global_position, st), -half, half)
+	var f := line.frame(i)
+	var p := f.origin + line.rights[i] * lat
+	p.y = terrain.height_at(p.x, p.z) + 1.2
+	var flat_fwd := Vector3(-f.basis.z.x, 0.0, -f.basis.z.z).normalized()
+	return Transform3D(Basis.looking_at(flat_fwd, Vector3.UP), p)
+
+
 func _respawn_for(v: Vehicle) -> Transform3D:
 	var st: Dictionary = _last_good.get(v, _state[v])
 	# A few metres back from where it went wrong, so it doesn't land in the same hole...
@@ -171,7 +187,9 @@ func _respawn_for(v: Vehicle) -> Transform3D:
 		back.index = track.main.at(int(st.index) + shift)
 	_respawns[v] = [race_time, int(st.main) + maxi(shift, 0)]
 	_last_good[v] = back
-	return track.respawn_transform(back, 0.0)
+	var t := track.respawn_transform(back, 0.0)
+	t.origin.y = terrain.height_at(t.origin.x, t.origin.z) + 1.4
+	return t
 
 
 func _physics_process(delta: float) -> void:

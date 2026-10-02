@@ -106,7 +106,7 @@ func _physics_process(delta: float) -> void:
 	_lost = _lost + delta if off > 25.0 else 0.0
 	if _lost > 3.0:
 		_lost = 0.0
-		vehicle.respawn()
+		vehicle.reset_to_track()
 		return
 	# Stuck: against a rock or nosed into a bank. Back off, then give up and respawn.
 	if throttle > 0.5 and speed < 2.0 and not vehicle.controls_locked:
@@ -117,7 +117,7 @@ func _physics_process(delta: float) -> void:
 		_reverse = 1.3
 	if _stuck > 6.0:
 		_stuck = 0.0
-		vehicle.respawn()
+		vehicle.reset_to_track()
 	if _reverse > 0.0:
 		_reverse -= delta
 		throttle = 0.0

@@ -26,6 +26,7 @@ const COOL_RATE := 0.16        ## heat lost per second off the boost
 const WET_COOL_RATE := 0.6     ## ...when the engine is splashed through mud or water
 const RESPAWN_DELAY := 3.0
 const RAY_HEADROOM := 0.8
+const GHOST_LAYER := 16
 
 @export var def: Dictionary = VehicleDefs.BUGGY
 var is_player := false
@@ -68,6 +69,10 @@ var wheels: Array = []         ## per-wheel state, see _make_wheel
 var surface_query: Callable
 ## func(vehicle) -> Transform3D, where to put a wrecked vehicle back. Set by the race.
 var respawn_query: Callable
+## func(vehicle) -> Transform3D, where a manual reset puts it: on the road where it is now.
+var reset_query: Callable
+var _ghost := 0.0
+var _reset_quiet := 0.0
 
 var _visual: Node3D
 ## Bolt-on pieces of the model that can come off (`part_*` nodes), and the bike's rider.
@@ -256,6 +261,7 @@ func _physics_process(delta: float) -> void:
 	speed = vel.dot(fwd)
 	_check_crash(vel, delta)
 	_prev_vel = vel
+	_tick_ghost(delta)
 	if is_wrecked:
 		_wreck_time -= delta
 		if _wreck_time <= 0.0:
@@ -612,6 +618,15 @@ func hide_piece(node: Node3D) -> void:
 	_hidden.append(node)
 
 
+## The driver's reset button: upright, on the road at the nearest point, facing the race.
+func reset_to_track() -> void:
+	if is_wrecked or _reset_quiet > 0.0:
+		return
+	_reset_quiet = 1.5
+	var t: Transform3D = reset_query.call(self) if reset_query.is_valid() else global_transform
+	_place(t, maxf(speed, 0.0) * 0.3)
+
+
 func respawn() -> void:
 	var t := global_transform
 	if respawn_query.is_valid():
@@ -623,21 +638,41 @@ func respawn() -> void:
 	_visual.visible = true
 	husk = null
 	freeze = false
-	collision_layer = _layers.x
-	collision_mask = _layers.y
-	global_transform = t
-	linear_velocity = -t.basis.z * 12.0
-	angular_velocity = Vector3.ZERO
-	_prev_vel = linear_velocity
+	_place(t, 12.0)
 	is_wrecked = false
 	heat = 0.0
 	damage = 0.35
+	respawned.emit()
+
+
+## Put the vehicle down at `t`, moving forward at `forward_speed`, whole again, and briefly
+## a ghost to other vehicles so it can't land on one.
+func _place(t: Transform3D, forward_speed: float) -> void:
+	global_transform = t
+	linear_velocity = -t.basis.z * forward_speed
+	angular_velocity = Vector3.ZERO
+	_prev_vel = linear_velocity
 	_flip_time = 0.0
+	# Ghost: on a layer nothing but the ground sees, so it can't land on a rival or a husk.
+	_ghost = 2.0
+	collision_layer = GHOST_LAYER
+	collision_mask = 1
 	_warned = false
 	for w in wheels:
 		w.comp = 0.0
 		w.length = def.rest
-	respawned.emit()
+
+
+func _tick_ghost(delta: float) -> void:
+	_reset_quiet -= delta
+	if _ghost <= 0.0:
+		return
+	_ghost -= delta
+	if _visual:
+		_visual.visible = _ghost <= 0.0 or fmod(_ghost, 0.2) > 0.07   # flicker while ghosted
+	if _ghost <= 0.0:
+		collision_layer = _layers.x
+		collision_mask = _layers.y
 
 
 func _accumulate_dirt(delta: float, speed_ratio: float) -> void:

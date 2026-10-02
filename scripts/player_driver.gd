@@ -13,5 +13,5 @@ func _physics_process(_delta: float) -> void:
 	vehicle.lean_in = Input.get_axis("lean_back", "lean_forward")
 	vehicle.handbrake_in = Input.is_action_pressed("handbrake")
 	vehicle.boost_in = Input.is_action_pressed("boost")
-	if Input.is_action_just_pressed("reset") and not vehicle.is_wrecked and not vehicle.controls_locked:
-		vehicle.respawn()
+	if Input.is_action_just_pressed("reset") and not vehicle.controls_locked:
+		vehicle.reset_to_track()

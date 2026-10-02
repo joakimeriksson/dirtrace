@@ -14,6 +14,9 @@ var last_result := {}
 
 func _ready() -> void:
 	_fit_window_to_screen()
+	for id in Input.get_connected_joypads():
+		_log_pad(id, true)
+	Input.joy_connection_changed.connect(_log_pad)
 	if OS.has_environment("DR_VEHICLE"):
 		vehicle_id = OS.get_environment("DR_VEHICLE")
 
@@ -33,6 +36,21 @@ func _fit_window_to_screen() -> void:
 		return
 	window.size = size
 	window.position = usable.position + (usable.size - size) / 2
+
+
+func _log_pad(id: int, connected: bool) -> void:
+	print("Pad %d %s: %s (known mapping: %s, guid %s)" % [id, "connected" if connected else "disconnected", Input.get_joy_name(id), Input.is_joy_known(id), Input.get_joy_guid(id)])
+
+
+## Every pad button press goes to the log, with the actions it triggers, so control problems
+## can be read off a play session.
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed:
+		var actions := []
+		for a in InputMap.get_actions():
+			if not String(a).begins_with("ui_text") and event.is_action(a):
+				actions.append(a)
+		print("Pad button %d -> %s" % [event.button_index, actions])
 
 
 func start_race(id: String) -> void:
