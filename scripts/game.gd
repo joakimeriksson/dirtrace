@@ -72,4 +72,10 @@ func _process(delta: float) -> void:
 
 
 static func autopilot() -> bool:
-	return OS.has_environment("DR_AUTOPILOT")
+	return OS.has_environment("DR_AUTOPILOT") or demo()
+
+
+## DR_DEMO=1: a hands-off showcase. Every racer is AI, the camera hops between them, and the
+## race restarts when it ends.
+static func demo() -> bool:
+	return OS.has_environment("DR_DEMO")

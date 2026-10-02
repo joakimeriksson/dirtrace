@@ -70,6 +70,8 @@ func _ready() -> void:
 	ambience.setup(self)
 	Music.attach_ship(player)
 	Music.set_playlist(Music.RACE)
+	if Game.demo():
+		_demo_setup()
 
 
 func _build_environment() -> void:
@@ -192,12 +194,55 @@ func _physics_process(delta: float) -> void:
 			_sector[v] = 0
 			_complete_lap(v)
 		v.progress = _laps[v] + float(st.main) / n if _sector[v] > 0 or st.main < n / 2 else _laps[v] + float(st.main) / n - 1.0
-	if Game.autopilot():
+	if Game.demo():
+		_demo_tick(delta)
+	elif Game.autopilot():
 		_autopilot_log(delta)
 	if started and player and _finish.has(player):
 		_after_finish += delta
 		if not over and (_after_finish > 25.0 or _finish.size() == vehicles.size()):
 			_end_race()
+
+
+var _demo_t := 0.0
+var _demo_i := 0
+var _demo_label: Label
+
+
+func _demo_setup() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 20
+	add_child(layer)
+	_demo_label = Label.new()
+	_demo_label.add_theme_font_override("font", preload("res://assets/fonts/BlackOpsOne-Regular.ttf"))
+	_demo_label.add_theme_font_size_override("font_size", 46)
+	_demo_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.74))
+	_demo_label.add_theme_color_override("font_outline_color", Color(0.08, 0.06, 0.05))
+	_demo_label.add_theme_constant_override("outline_size", 8)
+	preload("res://scripts/hud.gd").pin(_demo_label, Vector2(0.5, 1), Vector2(-700, -150), Vector2(1400, 60))
+	_demo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layer.add_child(_demo_label)
+	_demo_i = vehicles.find(player)
+	_demo_show()
+
+
+## Follow the next racer: cycles through the field so every class and model gets screen time.
+func _demo_tick(delta: float) -> void:
+	_demo_t += delta
+	var current: Vehicle = vehicles[_demo_i]
+	if _demo_t > 12.0 and not current.is_wrecked:
+		_demo_t = 0.0
+		_demo_i = (_demo_i + 1) % vehicles.size()
+		_demo_show()
+	if over and _after_finish > 8.0:
+		Game.start_race(Game.vehicle_id)
+
+
+func _demo_show() -> void:
+	var v: Vehicle = vehicles[_demo_i]
+	camera.set_target(v)
+	Music.attach_ship(v)
+	_demo_label.text = "%s  ·  %s  ·  %s" % [v.racer_name, v.def.name, v.def["class"].to_upper()]
 
 
 var _log_t := 0.0
