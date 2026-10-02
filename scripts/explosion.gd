@@ -41,22 +41,21 @@ func _flash() -> void:
 	# The white-hot core, one frame of glare.
 	var core := MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2.ONE * 9.0 * size
+	q.size = Vector2.ONE * 4.5 * size
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_texture = FxLib.puff_texture()
-	m.albedo_color = Color(3.0, 2.6, 2.0, 1.0)
-	m.no_depth_test = true
+	m.albedo_color = Color(2.2, 1.8, 1.3, 0.7)
 	q.material = m
 	core.mesh = q
 	core.position = Vector3.UP * 1.5
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(core)
 	var tw2 := create_tween()
-	tw2.tween_property(m, "albedo_color:a", 0.0, 0.25)
+	tw2.tween_property(m, "albedo_color:a", 0.0, 0.12)
 	tw2.tween_callback(core.queue_free)
 
 
@@ -135,7 +134,7 @@ func _embers() -> void:
 func _shockwave() -> void:
 	var ring := MeshInstance3D.new()
 	var t := TorusMesh.new()
-	t.inner_radius = 0.92
+	t.inner_radius = 0.96
 	t.outer_radius = 1.0
 	t.rings = 48
 	t.ring_segments = 6
@@ -144,15 +143,15 @@ func _shockwave() -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(1.0, 0.75, 0.45, 0.8)
+	m.albedo_color = Color(1.0, 0.8, 0.55, 0.3)
 	ring.material_override = m
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.position = Vector3.UP * 0.6
 	ring.scale = Vector3(1.0, 0.4, 1.0)
 	add_child(ring)
 	var tw := create_tween().set_parallel()
-	tw.tween_property(ring, "scale", Vector3(16.0, 2.0, 16.0) * size, 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(m, "albedo_color:a", 0.0, 0.5)
+	tw.tween_property(ring, "scale", Vector3(16.0, 1.0, 16.0) * size, 0.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.4)
 	tw.chain().tween_callback(ring.queue_free)
 
 

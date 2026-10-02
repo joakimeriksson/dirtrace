@@ -79,29 +79,57 @@ pivot = Matrix.Translation(HEAD) @ Matrix.Rotation(RAKE, 4, "X")
 steer_obj.data.transform(pivot.inverted())
 steer_obj.matrix_world = pivot
 
-# Rider: seated, leaning in, hands on the grips, boots on the pegs.
-rider = []
+# Rider: seated, leaning in, hands on the grips, boots on the pegs. Built as separate body
+# segments, each with its origin at the joint it hangs from, plus empties at the hands and
+# feet: the game poses them every frame (lean, crouch, stand up in the air) and turns them
+# into a jointed ragdoll in a crash.
+#   rider_torso   hip -> neck          rider_head     neck
+#   rider_upper_* shoulder -> elbow    rider_fore_*   elbow -> rider_grip_*
+#   rider_thigh_* hip -> knee          rider_shin_*   knee -> rider_foot_*
+
+
+def segment(name, a, b, r0, r1, role, extra=()):
+    """A limb from joint a to joint b as one object whose origin is a."""
+    objs = limb(name + "_m", a, b, r0, r1, role) + list(extra)
+    return reorigin(join(name, objs), a)
+
+
+def reorigin(obj, at):
+    """Bake the object's transform into its mesh and put its origin at `at`, unrotated."""
+    at = Vector(at)
+    obj.data.transform(Matrix.Translation(-at) @ obj.matrix_world)
+    obj.matrix_world = Matrix.Translation(at)
+    return obj
+
+
 hip = Vector((0, -0.38, 1.12))
 chest = Vector((0, -0.08, 1.48))
 neck = Vector((0, 0.0, 1.6))
-rider += limb("rider_torso", hip, chest, 0.17, 0.2, "leather")
-rider.append(ball("rider_helmet", 0.15, neck + Vector((0, 0.06, 0.14)), "paint", scale=(0.95, 1.1, 1.0)))
-rider.append(box("rider_visor", (0.2, 0.06, 0.07), neck + Vector((0, 0.2, 0.13)), "glass", bev=0.02))
-rider.append(box("rider_goggles", (0.24, 0.05, 0.06), neck + Vector((0, 0.19, 0.2)), "chrome", bev=0.015))
+pads = []
 for s in (-1, 1):
+    shoulder = chest + Vector((s * 0.19, 0.0, 0.02))
+    pads.append(ball(f"rider_pad{s}", 0.1, shoulder + Vector((0, 0, 0.05)), "rust", scale=(1.1, 1, 0.6)))
+segment("rider_torso", hip, neck - Vector((0, 0.02, 0.05)), 0.17, 0.2, "leather", pads)
+head_parts = [
+    ball("rider_helmet", 0.15, neck + Vector((0, 0.06, 0.14)), "paint", scale=(0.95, 1.1, 1.0)),
+    box("rider_visor", (0.2, 0.06, 0.07), neck + Vector((0, 0.2, 0.13)), "glass", bev=0.02),
+    box("rider_goggles", (0.24, 0.05, 0.06), neck + Vector((0, 0.19, 0.2)), "chrome", bev=0.015),
+]
+reorigin(join("rider_head", head_parts), neck)
+for s in (-1, 1):
+    side = "l" if s < 0 else "r"
     shoulder = chest + Vector((s * 0.19, 0.0, 0.02))
     grip = bar_c + Vector((s * 0.34, -0.07, 0.055))
     elbow = shoulder.lerp(grip, 0.5) + Vector((s * 0.1, -0.06, -0.08))
-    rider += limb(f"rider_upper{s}", shoulder, elbow, 0.07, 0.06, "leather")
-    rider += limb(f"rider_fore{s}", elbow, grip, 0.06, 0.05, "leather")
-    rider.append(ball(f"rider_glove{s}", 0.055, grip, "dark"))
-    rider.append(ball(f"rider_pad{s}", 0.1, shoulder + Vector((0, 0, 0.05)), "rust", scale=(1.1, 1, 0.6)))
+    segment(f"rider_upper_{side}", shoulder, elbow, 0.07, 0.06, "leather")
+    segment(f"rider_fore_{side}", elbow, grip, 0.06, 0.05, "leather", [ball(f"rider_glove{s}", 0.055, grip, "dark")])
+    empty(f"rider_grip_{side}", grip)
     knee = Vector((s * 0.2, 0.15, 0.9))
     foot = Vector((s * 0.2, -0.12, 0.45))
-    rider += limb(f"rider_thigh{s}", hip + Vector((s * 0.12, 0, -0.03)), knee, 0.1, 0.08, "cloth")
-    rider += limb(f"rider_shin{s}", knee, foot + Vector((0, 0, 0.08)), 0.08, 0.07, "cloth")
-    rider.append(box(f"rider_boot{s}", (0.11, 0.24, 0.12), foot + Vector((0, 0.04, 0.03)), "dark", bev=0.03))
-join("rider", rider)
+    segment(f"rider_thigh_{side}", hip + Vector((s * 0.12, 0, -0.03)), knee, 0.1, 0.08, "cloth")
+    segment(f"rider_shin_{side}", knee, foot + Vector((0, 0, 0.08)), 0.08, 0.07, "cloth",
+            [box(f"rider_boot{s}", (0.11, 0.24, 0.12), foot + Vector((0, 0.04, 0.03)), "dark", bev=0.03)])
+    empty(f"rider_foot_{side}", foot + Vector((0, 0, 0.08)))
 
 join("body", body)
 join_parts()

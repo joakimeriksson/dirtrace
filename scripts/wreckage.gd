@@ -38,6 +38,10 @@ static func break_up(v: Vehicle, reason: String) -> RigidBody3D:
 			_fling(v, p, "part", center, sev[2])
 	if v.rider and v.rider.visible:
 		_fling(v, v.rider, "rider", center, 0.8)
+	var rig := v.get_node_or_null("RiderRig") as RiderRig
+	if rig:
+		# Over the bars: the rider keeps going when the bike stops.
+		rig.ragdoll(-v.global_basis.z * clampf(v.speed, 0.0, 30.0) * 0.25 + Vector3.UP * randf_range(3.0, 5.5) * float(sev[2]))
 	_shards(v, center, 6 if reason == "overheat" else 4)
 	var husk := _husk(v, reason == "overheat", sev[3])
 	return husk
@@ -79,7 +83,7 @@ static func detach(v: Vehicle, node: Node3D, push: Vector3, kind: String) -> Rig
 	var body := RigidBody3D.new()
 	body.collision_layer = LAYER_PART
 	body.collision_mask = 1 | LAYER_HUSK | LAYER_PART
-	var aabb := _copy_meshes(v, node, body, xf, 0.45)
+	var aabb := copy_meshes(v, node, body, xf, 0.45)
 	if aabb.size == Vector3.ZERO:
 		body.free()
 		return null
@@ -127,7 +131,7 @@ static func _husk(v: Vehicle, big: bool, fire_seconds: float) -> RigidBody3D:
 	var body := RigidBody3D.new()
 	body.collision_layer = LAYER_HUSK
 	body.collision_mask = 1 | 2 | LAYER_HUSK | LAYER_PART
-	_copy_meshes(v, v.get_node("Visual"), body, xf, 1.0, true)
+	copy_meshes(v, v.get_node("Visual"), body, xf, 1.0, true)
 	for c in v.get_children():
 		if c is CollisionShape3D:
 			var cs := CollisionShape3D.new()
@@ -154,7 +158,7 @@ static func _husk(v: Vehicle, big: bool, fire_seconds: float) -> RigidBody3D:
 
 ## Copy the visible meshes under `node` into `body` (placed at `xf`), keeping their materials
 ## and the dirt overlay, scorched to `charred`. Returns their bounds in the body's frame.
-static func _copy_meshes(v: Vehicle, node: Node3D, body: Node3D, xf: Transform3D, charred: float, visible_only := false) -> AABB:
+static func copy_meshes(v: Vehicle, node: Node3D, body: Node3D, xf: Transform3D, charred: float, visible_only := false) -> AABB:
 	var inv := xf.affine_inverse()
 	var bounds := AABB()
 	var first := true
