@@ -12,6 +12,10 @@ extends Node3D
 @export var master_db := -9.0
 @export var tyre_db := -12.0
 
+const TYRE_TWEAKS := {"gravel/crunch": 0.3, "gravel/stones": 0.08, "gravel/hz": 1500.0}
+## How wet each surface is: in water and mud the dry tyre sound fades out for wet_tyres.toml.
+const WETNESS := {Vehicle.Surface.WATER: 1.0, Vehicle.Surface.MUD: 0.55}
+
 ## Vehicle.Surface -> the tyre generator's `surface` input (water sounds like mud).
 const SURFACE_INPUT := {
 	Vehicle.Surface.DIRT: 0.0,
@@ -26,6 +30,9 @@ var _engine: AudioStreamPlayer3D
 var _engine_pb
 var _tyres: AudioStreamPlayer3D
 var _tyres_pb
+var _wet: AudioStreamPlayer3D
+var _wet_pb
+var _wetness := 0.0
 var _boost_env := 0.0
 var _surface := 0.0
 var _weight := 0.5
@@ -53,6 +60,14 @@ func _ready() -> void:
 		tyre.preset = "Knobbly"
 		_tyres = _player(tyre, tyre_db)
 		_tyres_pb = _tyres.get_stream_playback()
+		# The preset's gravel layers (sharp ~4 kHz stone ticks and crunch) read as rain or a
+		# crackling fire over a whole race; keep a little texture, much darker and quieter.
+		for key in TYRE_TWEAKS:
+			_tyres_pb.set_param(key, TYRE_TWEAKS[key])
+	var wet = ClassDB.class_call_static("SoundGenerator", "from_file", "res://audio/models/wet_tyres.toml")
+	if wet and wet.get_error() == "":
+		_wet = _player(wet, tyre_db + 2.0)
+		_wet_pb = _wet.get_stream_playback()
 	vehicle.wrecked.connect(func(_r): _set_running(false))
 	vehicle.respawned.connect(func(): _set_running(true))
 
@@ -108,11 +123,19 @@ func _process(delta: float) -> void:
 				on_ground += 1
 		load = load / maxf(on_ground, 1) if on_ground > 0 else 0.0
 		_surface = lerpf(_surface, SURFACE_INPUT.get(v.surface, 0.0), minf(delta * 6.0, 1.0))
+		_wetness = lerpf(_wetness, WETNESS.get(v.surface, 0.0) if v.grounded else _wetness, minf(delta * 4.0, 1.0))
+		var dry := 1.0 - _wetness
 		_tyres_pb.set_inputs({
-			"speed": clampf(absf(v.speed) / 40.0, 0.0, 1.0) if v.grounded else 0.0,
-			"slip": v.slip if v.grounded else 0.0,
+			"speed": (clampf(absf(v.speed) / 40.0, 0.0, 1.0) if v.grounded else 0.0) * dry,
+			"slip": (v.slip if v.grounded else 0.0) * dry,
 			"load": clampf(_weight * 0.6 + 0.4 * load * 0.5, 0.0, 1.0),
 			"surface": _surface,
+		})
+	if _wet_pb:
+		_wet_pb.set_inputs({
+			"speed": clampf(absf(v.speed) / 40.0, 0.0, 1.0) if v.grounded else 0.0,
+			"water": _wetness,
+			"slip": v.slip,
 		})
 	# A splash going into mud or water.
 	var wet := v.grounded and absf(v.speed) > 6.0 and (v.surface == Vehicle.Surface.MUD or v.surface == Vehicle.Surface.WATER)
@@ -120,7 +143,7 @@ func _process(delta: float) -> void:
 		var name := "splash_water" if v.surface == Vehicle.Surface.WATER else "splash_mud"
 		var power := clampf(absf(v.speed) / 40.0, 0.2, 0.7)
 		if v.is_player:
-			Sfx.play(name, 0.8, 0.0, power)
+			Sfx.play(name, 0.8 if name == "splash_mud" else 1.0, 0.0, power)
 		else:
 			Sfx.play_at(name, v.global_position, 0.8, -4.0, 8.0, power)
 	_was_wet = wet
@@ -128,6 +151,6 @@ func _process(delta: float) -> void:
 
 func _exit_tree() -> void:
 	# Stop continuous streams before the extension unloads (see gamesynth README).
-	for p in [_engine, _tyres]:
+	for p in [_engine, _tyres, _wet]:
 		if p:
 			p.stop()

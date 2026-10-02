@@ -1,0 +1,39 @@
+# Wheels hitting water or wet mud: a soft whoosh of spray falling away and a low body thump.
+# Deliberately no droplets or splatter: those read as rain.
+
+[model]
+name = "water_splash"
+category = "fx"
+doc = "Into water or wet mud: a soft spray whoosh and a thump"
+one_shot = true
+
+[inputs]
+power = { default = 1.0, doc = "How hard" }
+distance = { default = 0.0, doc = "0 close, 1 far" }
+
+[params]
+size = { default = 1.0, min = 0.3, max = 2.0, group = "shape" }
+gain = { default = 1.0, min = 0, max = 2, group = "master" }
+
+[signals]
+hit = "exp(-t / 0.08) * min(t * 150, 1) * power"
+rush = "exp(-t / (0.4 * size)) * min(t * 18, 1) * power"
+cut = "lerp(2200, 380, clamp(t * 1.5, 0, 1)) * (1 - 0.5 * distance) * (0.9 + 0.2 * rnd)"
+low = "lerp(130, 55, clamp(t * 7, 0, 1))"
+
+[graph]
+nodes = [
+  { id = "pink", type = "noise", color = "pink" },
+  { id = "brown", type = "noise", color = "brown" },
+  { id = "spray", type = "svf", mode = "lowpass", in = ["pink"], cutoff = "cut", resonance = 0.1 },
+  { id = "thump", type = "lowpass", in = ["brown"], cutoff = 280 },
+  { id = "body", type = "sine", freq = "low" },
+  { id = "mix", type = "mix", in = [
+    { from = "spray", gain = "rush * 1.1" },
+    { from = "thump", gain = "hit * 2.2" },
+    { from = "body", gain = "hit * 0.5" },
+  ] },
+  { id = "room", type = "reverb", in = ["mix"], time = 0.5, mix = 0.12 },
+  { id = "out", type = "gain", in = ["room"], gain = "gain" },
+]
+out = "out"

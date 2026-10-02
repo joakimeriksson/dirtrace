@@ -1,0 +1,31 @@
+# The overheat alarm: one short, bright, hard-edged beep that cuts through engines and music.
+# The game repeats it faster and raises its pitch as the engine nears blowing.
+
+[model]
+name = "overheat_beep"
+category = "ui"
+doc = "Short bright alarm beep"
+one_shot = true
+
+[inputs]
+power = { default = 1.0, doc = "Loudness" }
+
+[params]
+hz = { default = 1500, min = 400, max = 4000, scale = "exp", group = "tone" }
+gain = { default = 1.0, min = 0, max = 2, group = "master" }
+
+[signals]
+env = "min(t * 500, 1) * select(t < 0.055, 1, exp(-(t - 0.055) / 0.015)) * power"
+
+[graph]
+nodes = [
+  { id = "sq", type = "pulse", freq = "hz", width = 0.5 },
+  { id = "harm", type = "sine", freq = "hz * 2" },
+  { id = "tone", type = "lowpass", in = ["sq"], cutoff = 6000 },
+  { id = "mix", type = "mix", in = [
+    { from = "tone", gain = "env * 0.7" },
+    { from = "harm", gain = "env * 0.25" },
+  ] },
+  { id = "out", type = "gain", in = ["mix"], gain = "gain" },
+]
+out = "out"

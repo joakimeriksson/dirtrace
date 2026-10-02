@@ -347,7 +347,7 @@ func _overheat_beeps(delta: float) -> void:
 	_beep_t -= delta
 	if _beep_t <= 0.0:
 		_beep_t = lerpf(0.42, 0.07, k)
-		Sfx.play("overheat", 1.0 + k * 0.6, -6.0 + k * 6.0)
+		Sfx.play("overheat", 1.0 + k * 0.5, k * 4.0)
 		if Settings.get_value("game/rumble"):
 			Input.start_joy_vibration(0, 0.2 + 0.5 * k, 0.1 + 0.4 * k, 0.06)
 

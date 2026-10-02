@@ -11,7 +11,7 @@ const SFX_DIR := "res://audio/sfx"
 const GENERATORS := {
 	"countdown_tick": ["beep", "", 0.0],
 	"countdown_go": ["beep", "Go", 2.0],
-	"overheat": ["beep", "Warning", -2.0],
+	"overheat": ["res://audio/models/overheat_beep.toml", "", 4.0],
 	"lap": ["res://audio/models/checkpoint.toml", "", 0.0],
 	"boost": ["boost", "Turbo", 0.0],
 	"car_hit": ["metal_crash", "Side swipe", 0.0],
@@ -31,8 +31,8 @@ const GENERATORS := {
 	"body_thud": ["suspension_thud", "", -4.0],
 	"body_slam": ["metal_crash", "Rollover", -3.0],
 	"respawn": ["shield_up", "Autopilot engage", -4.0],
-	"splash_water": ["mud_splash", "Water crossing", -9.0],
-	"splash_mud": ["mud_splash", "Deep mud", -10.0],
+	"splash_water": ["res://audio/models/water_splash.toml", "", -3.0],
+	"splash_mud": ["res://audio/models/water_splash.toml", "", -5.0],
 	"finish": ["finish", "", -3.0],
 }
 const RATE := 44100
