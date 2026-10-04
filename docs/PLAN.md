@@ -151,3 +151,7 @@ Still open from the analysis, in suggested order:
 4. Bikes still wreck at the Thunderhead canyon entrance (main samples 640–680).
 5. Takedowns, rival personalities, saved best laps.
 6. Look: Sludge Basin landmarks and water, exhaust flame, start-line camp, brighter canyon floor.
+
+### Later on 2026-10-04
+- **Festival at every start line**, modelled on pictures of MotorStorm's Monument Valley festival: about 950 animated spectators, three grandstands, a stage, a camp of about 110 tents and 80 parked trucks, flags, bunting, fires, a balloon, fireworks at the start and finish. Each track has its own theme (Rust Carnival, Mesa Burn, Mudfest).
+- **Engines switched to gamesynth's new physical `piston` engine**: buggy "Blown V8", rig "War rig V8" (diesel V8, turbo, engine brake), bike "Thumper". Levels matched to the old presets by measurement; not yet judged by ear.

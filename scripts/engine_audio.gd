@@ -4,7 +4,7 @@ extends Node3D
 ## Engine and tyre sound for one vehicle, from gamesynth. Godot's 3D player adds distance and
 ## Doppler, so rivals roar past. Silent without the extension.
 ##
-## Engine: the `combustion` generator with the class's preset, fed the vehicle's geared RPM
+## Engine: gamesynth's `piston` (or `combustion`) generator with the class's preset, fed the vehicle's geared RPM
 ## directly (`engine/external_rpm`), so the revs climb through each gear, drop on the shift and
 ## bounce off the limiter in the air. Throttle, load, damage and boost shape the sound on top.
 ## Tyres: the `tyre` generator, fed speed, slip, wheel load and the surface underneath.
@@ -49,7 +49,8 @@ func _ready() -> void:
 	var gen = ClassDB.class_call_static("SoundGenerator", "create", spec[0])
 	if gen and gen.get_error() == "":
 		gen.preset = spec[1]
-		_engine = _player(gen, master_db + (2.0 if vehicle.is_player else 0.0))
+		var trim: float = spec[3] if spec.size() > 3 else 0.0
+		_engine = _player(gen, master_db + trim + (2.0 if vehicle.is_player else 0.0))
 		_engine_pb = _engine.get_stream_playback()
 		_engine_pb.set_param("engine/external_rpm", 1.0)
 		var tweaks: Dictionary = spec[2]

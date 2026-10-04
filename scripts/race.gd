@@ -23,6 +23,7 @@ var vehicles: Array[Vehicle] = []
 var player: Vehicle
 var camera: ChaseCamera
 var hud: Node
+var scenery: Scenery
 var race_time := 0.0
 var started := false
 var over := false
@@ -49,7 +50,7 @@ func _ready() -> void:
 	add_child(terrain)
 	terrain.load_track(dir, track.info)
 	_build_water()
-	var scenery := Scenery.new()
+	scenery = Scenery.new()
 	scenery.name = "Scenery"
 	add_child(scenery)
 	scenery.build(self)
@@ -367,6 +368,7 @@ func _tick_countdown(delta: float) -> void:
 		started = true
 		Sfx.play("countdown_go")
 		hud.flash_countdown("GO!")
+		scenery.festival.celebrate()
 		for v in vehicles:
 			v.controls_locked = false
 			_lap_start[v] = 0.0
@@ -386,6 +388,7 @@ func _complete_lap(v: Vehicle) -> void:
 		if v == player:
 			Sfx.play("finish")
 			hud.player_finished(position_of(v))
+			scenery.festival.celebrate(10)
 			# Hand the wheel to the AI for the victory lap.
 			var d := v.get_node_or_null("Driver")
 			if d is PlayerDriver:

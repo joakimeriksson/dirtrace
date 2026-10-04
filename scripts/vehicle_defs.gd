@@ -34,8 +34,11 @@ const BUGGY := {
 	"steer_fast": 0.16,     ## radians at top speed
 	"air_control": 1.6,
 	"crash_dv": 26.0,       ## a velocity change past this in one hit wrecks it
-	## gamesynth generator, preset, and param overrides on top of the preset.
-	"engine": ["combustion", "Buggy flat-four", {"engine/rev_limiter": 0.6}],
+	## Engine sound: gamesynth generator, preset, param overrides on top of the preset, and a
+	## level trim in dB. `piston` is gamesynth's physical engine model (firing order into two
+	## exhaust banks, pipes as resonators); the trims match each preset to the loudness of the
+	## `combustion` preset it replaced.
+	"engine": ["piston", "Blown V8", {}, -1.0],
 	"gears": 5,
 	"paint": Color(0.1, 0.3, 0.45),
 }
@@ -69,7 +72,7 @@ const RIG := {
 	"steer_fast": 0.12,
 	"air_control": 0.8,
 	"crash_dv": 32.0,
-	"engine": ["combustion", "Blown V8", {"engine/rev_limiter": 0.5}],
+	"engine": ["piston", "War rig V8", {}, 5.0],   # a huge diesel V8 on open stacks, turbo and engine brake
 	"gears": 6,
 	"paint": Color(0.27, 0.3, 0.17),
 }
@@ -78,7 +81,7 @@ const BIKE := {
 	"id": "bike",
 	"name": "BONESHAKER",
 	"class": "Dirt Bike",
-	"blurb": "Two-stroke dirt bike. Quickest off the line and in the air. One bad landing and you're off.",
+	"blurb": "Big-single dirt bike. Quickest off the line and in the air. One bad landing and you're off.",
 	"model": "res://models/vehicles/bike.glb",
 	"mass": 240.0,
 	"box": Vector3(0.55, 1.0, 1.9),
@@ -110,7 +113,7 @@ const BIKE := {
 	## spins up from every bump; a bike and rider resist that far more than a thin box does.
 	"inertia_box": Vector3(1.6, 1.2, 2.4),
 	"lean_max": 0.75,    ## radians of lean in a fast turn
-	"engine": ["combustion", "Dirt bike 2-stroke", {"engine/rev_limiter": 1.0}],
+	"engine": ["piston", "Thumper", {"engine/rev_limiter": 1.0}, 5.5],   # a big four-stroke single
 	"gears": 5,
 	"paint": Color(0.7, 0.1, 0.08),
 }

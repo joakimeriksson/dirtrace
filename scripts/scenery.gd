@@ -8,6 +8,7 @@ extends Node3D
 const TEX := "res://assets/textures/"
 
 var race   ## the Race, or anything with `track` and `terrain`
+var festival: Festival   ## the crowd, stage and camp at the start line
 var _rock_mat: StandardMaterial3D
 var _rust_mat: StandardMaterial3D
 var _iron_mat: StandardMaterial3D
@@ -26,6 +27,10 @@ func build(p_race) -> void:
 	_scrapwalls(props.get("scrapwall", []))
 	_wrecks(props.get("wreck", []))
 	_gantry()
+	festival = Festival.new()
+	festival.name = "Festival"
+	add_child(festival)
+	festival.build(race)
 
 
 func _tex(name: String, map: String) -> Texture2D:

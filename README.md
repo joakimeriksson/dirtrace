@@ -39,6 +39,14 @@ Boost heats the engine. Past 80% the gauge flashes; at 100% it blows. Mud and wa
   (`addons/gamesynth`, built from `~/work/gamesynth`), plus two model files in `audio/models/`.
 - `shaders/`: terrain, desert sky, vehicle paint and dirt overlay, banner, water.
 
+## The festival
+
+Each track has a festival at its start line (`scripts/festival.gd`): a crowd along the fences
+and on scaffold grandstands, a truss stage with searchlights, a camp of tents and parked
+trucks, flags, fires, a tethered balloon, and fireworks at the start and the finish. The
+baker flattens the ground for it; the track's JSON gives it a theme (`"festival"`: name,
+colours, balloon, fires, searchlight strength, which side the stage is on).
+
 ## Rebuilding generated content
 
 ```sh
@@ -73,6 +81,7 @@ Files named `race_*` play during races and on the title screen.
 - `DR_ROUTE_LOG=1`: print each AI's route plan and when racers take or leave a branch.
 - `godot --headless --path . res://tools/air_test.tscn`: holding the throttle must not pitch the player's vehicle in the air.
 - `DR_SHOTS=<dir> godot --path . res://tools/model_view.tscn`: turntable renders of the models.
+- `DR_TRACK=<id> DR_SHOTS=<dir> godot --path . res://tools/festival_view.tscn`: six views of a track's festival.
 
 ## Credits
 

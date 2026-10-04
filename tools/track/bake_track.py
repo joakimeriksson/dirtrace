@@ -269,6 +269,7 @@ class Line:
         self.blend_l = np.full(n, 30.0)
         self.blend_r = np.full(n, 30.0)
         self.berm = np.full(n, 0.9)
+        self.festival = None         # {index, length, depth}: the flat ground either side of the start
         self.water = []              # [{index, length, depth}]
         self.ravines = []            # [(index, depth, gap)]
 
@@ -380,8 +381,12 @@ class Line:
             self.dh -= f["depth"] * 1.6 * smoothstep(f["length"] / 2 + 12, f["length"] / 2 - 6, np.abs(d))
             self.water.append({"index": int(c), "length": f["length"], "depth": f["depth"]})
         elif kind == "start":
-            d = self.along(self.index(f["at"]))
+            c = self.index(f["at"])
+            d = self.along(c)
             self.dh *= 1 - smoothstep(90, 60, np.abs(d))   # flatten the grid area
+            # The festival ground: `length` metres of the start straight, flat for `depth`
+            # metres either side of the road, for the crowd, stage and camp.
+            self.festival = {"index": c, "length": float(f.get("festival_length", 230.0)), "depth": float(f.get("festival_depth", 118.0))}
         else:
             raise SystemExit(f"unknown feature type '{kind}'")
 
@@ -634,8 +639,20 @@ def main():
             target = line.surf_y[c] - 1.0
             h = np.where(mask > 0, h + (np.minimum(h, target) - h) * mask, h)
 
+    # The festival ground beside the start straight: level with the road, cleared of scenery.
+    pad = np.zeros_like(h)
+    fest = main_line.festival
+    if fest:
+        c, n_main = fest["index"], main_line.n
+        on_main = k < n_main
+        along = ((np.where(on_main, k, c) - c + n_main // 2) % n_main - n_main // 2) * STEP
+        half = fest["length"] / 2.0
+        pad = on_main * (1.0 - smoothstep(half - 35.0, half, np.abs(along))) * (1.0 - smoothstep(fest["depth"] - 30.0, fest["depth"], over)) * smoothstep(0.0, 3.0, over)
+        h = h + (SY[k] - 0.25 - h) * pad
+
     # --- splat -----------------------------------------------------------------------
     road = 1.0 - smoothstep(-1.0, 2.0, edge_dist)
+    road = np.maximum(road, 0.55 * pad)   # trampled ground
     mudmask = MUD[k] * (1.0 - smoothstep(4.0, 14.0, over))
     mudmask *= 0.55 + 0.45 * fbm(gx / 6.0, gz / 6.0, seed + 11, 3)
     mudmask = np.clip(mudmask * 1.6, 0, 1)
@@ -681,6 +698,7 @@ def main():
         "far_size": FAR,
         "far_res": FAR_RES,
         "env": spec.get("env", {}),
+        "festival": dict(spec.get("festival", {}), index=int(fest["index"]) // OUT_STEP, length=fest["length"], depth=fest["depth"]) if fest else {},
         "main": main_line.export(),
         "branches": [],
         "water": water_out,
@@ -702,7 +720,7 @@ def main():
     density = T.get("props", 1.0)
     for _ in range(int(9000 * density)):
         i, j = rng.integers(8, FINE - 8, size=2)
-        if road[j, i] > 0.01 or over[j, i] < 9.0:
+        if road[j, i] > 0.01 or over[j, i] < 9.0 or pad[j, i] > 0.02:
             continue
         x, z = float(coords[i]), float(coords[j])
         if math.hypot(x, z) > 900:
@@ -725,7 +743,7 @@ def main():
         px = line.p[i, 0] + line.r[i, 0] * off
         pz = line.p[i, 2] + line.r[i, 2] * off
         j_, i_ = int(round(pz + (FINE - 1) / 2)), int(round(px + (FINE - 1) / 2))
-        if not (12 <= i_ < FINE - 12 and 12 <= j_ < FINE - 12):
+        if not (12 <= i_ < FINE - 12 and 12 <= j_ < FINE - 12) or pad[j_, i_] > 0.02:
             return None
         for a in np.linspace(-reach, reach, 7):
             qi = int(round(i_ + line.t[i, 0] * a))
