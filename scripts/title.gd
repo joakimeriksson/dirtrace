@@ -214,7 +214,7 @@ func _show_vehicle() -> void:
 func _draw_stats() -> void:
 	var d: Dictionary = VehicleDefs.ALL[_index]
 	var rows := [
-		["TOP SPEED", d.top_speed / 50.0],
+		["TOP SPEED", (d.top_speed - 30.0) / 23.0],
 		["ACCELERATION", clampf(d.drive_force / d.mass / 16.0, 0.0, 1.0)],
 		["GRIP", d.grip / 1.4],
 		["TOUGHNESS", d.crash_dv / 34.0],

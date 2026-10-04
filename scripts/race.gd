@@ -11,9 +11,9 @@ const RIVALS := [
 	["CROW", "bike", Color(0.12, 0.12, 0.13)],
 	["IRON WIDOW", "rig", Color(0.45, 0.12, 0.08)],
 	["DUSTDEVIL", "buggy", Color(0.8, 0.6, 0.2)],
-	["GASOLINE GRIN", "rig", Color(0.22, 0.3, 0.18)],
-	["SKULL & PISTON", "bike", Color(0.7, 0.68, 0.6)],
-	["SCRAP QUEEN", "buggy", Color(0.18, 0.28, 0.4)],
+	["GASOLINE GRIN", "plugger", Color(0.22, 0.3, 0.18)],
+	["SKULL & PISTON", "atv", Color(0.7, 0.68, 0.6)],
+	["SCRAP QUEEN", "rally", Color(0.18, 0.28, 0.4)],
 	["VULTURE", "bike", Color(0.55, 0.35, 0.12)],
 ]
 
@@ -473,7 +473,7 @@ func _on_landed(impact: float, v: Vehicle) -> void:
 	if impact < 5.0:
 		return
 	var strength := clampf(impact / 20.0, 0.2, 1.0)
-	var sound: String = {"rig": "landing_rig", "bike": "landing_bike"}.get(v.def.id, "landing")
+	var sound: String = {"rig": "landing_rig", "plugger": "landing_rig", "bike": "landing_bike", "atv": "landing_bike"}.get(v.def.id, "landing")
 	if v == player:
 		Sfx.play(sound, 1.0, -4.0 + strength * 5.0, strength)
 		camera.shake(0.25 + strength * 0.6)

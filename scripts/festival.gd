@@ -90,6 +90,42 @@ class Kit:
 		tri(key, a, b, c, color)
 		tri(key, a, c, d, color)
 
+	## A primitive mesh (sphere, cylinder) placed at `xf`, in one vertex colour.
+	func cmesh(key: String, m: PrimitiveMesh, xf: Transform3D, color: Color) -> void:
+		var arr := m.get_mesh_arrays()
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var st := tool(key)
+		var nb := xf.basis.inverse().transposed()
+		for i in idx:
+			st.set_color(color)
+			st.set_normal((nb * n[i]).normalized())
+			st.add_vertex(xf * v[i])
+
+	## A tapered limb from `a` to `b`, radius r0 at a and r1 at b, flattened to `flat` front to back.
+	func climb(key: String, a: Vector3, b: Vector3, r0: float, r1: float, color: Color, flat := 1.0, sides := 8) -> void:
+		var d := b - a
+		var y := d.normalized()
+		var z := Vector3.BACK - y * y.dot(Vector3.BACK)
+		z = z.normalized() if z.length() > 0.01 else Vector3.RIGHT.cross(y).normalized()
+		var x := y.cross(z).normalized()
+		var m := CylinderMesh.new()
+		m.bottom_radius = r0
+		m.top_radius = r1
+		m.height = d.length()
+		m.radial_segments = sides
+		m.rings = 1
+		cmesh(key, m, Transform3D(Basis(x, y, z * flat), (a + b) * 0.5), color)
+
+	func cball(key: String, at: Vector3, radius: float, color: Color, scale := Vector3.ONE, segments := 10) -> void:
+		var m := SphereMesh.new()
+		m.radius = radius
+		m.height = radius * 2.0
+		m.radial_segments = segments
+		m.rings = segments / 2 + 1
+		cmesh(key, m, Transform3D(Basis.from_scale(scale), at), color)
+
 	## A coloured box, its faces wound to face outward.
 	func cbox(key: String, xf: Transform3D, size: Vector3, color: Color) -> void:
 		var h := size * 0.5
@@ -628,54 +664,98 @@ func _person(at: Vector3, look: Vector3, calm: float) -> void:
 	_people.append([Transform3D(b.scaled(Vector3(k, k * rng.randf_range(0.95, 1.05), k)), at), Color(shirt.r, shirt.g, shirt.b, rng.randf()), calm])
 
 
-## A blocky figure, feet at the origin, facing -z. Poses: 0 both arms up, 1 a fist in the air,
-## 2 hands down, 3 clapping overhead.
-func _person_mesh(pose: int) -> ArrayMesh:
+## A spectator, feet at the origin, facing -z: shaped torso and hips, bent arms and legs, hands,
+## shoes, a head with a face. Poses: 0 both arms up, 1 a fist in the air, 2 hands down holding
+## a can, 3 clapping overhead. Heads: 0 short hair, 1 cap and sunglasses, 2 long hair.
+## Vertex colour alpha is a code the crowd shader turns into this figure's own colours:
+## 1 shirt, 0.875 cap, 0.75 hair, 0.5 skin, 0.25 trousers, 0 as given.
+func _person_mesh(pose: int, head: int) -> ArrayMesh:
 	var k := Kit.new()
 	k.materials["c_p"] = _crowd_mat
-	var cloth := Color(1, 1, 1, 1.0)            # alpha 1: the figure's own shirt colour
-	var skin := Color(1, 1, 1, 0.5)             # alpha 0.5: its skin tone
-	var legs := Color(0.1, 0.12, 0.2, 0.0)
-	var hair := Color(0.08, 0.06, 0.05, 0.0)
+	var shirt := Color(1, 1, 1, 1.0)
+	var cap := Color(1, 1, 1, 0.875)
+	var hair := Color(1, 1, 1, 0.75)
+	var skin := Color(1, 1, 1, 0.5)
+	var pants := Color(1, 1, 1, 0.25)
+	var shoe := Color(0.07, 0.06, 0.05, 0.0)
+	var dark := Color(0.03, 0.03, 0.035, 0.0)
+	# Legs: hip, a slightly bent knee, ankle; boots.
 	for sx: float in [-1.0, 1.0]:
-		k.cbox("c_p", Transform3D(Basis(), Vector3(sx * 0.1, 0.43, 0.0)), Vector3(0.17, 0.86, 0.2), legs)
-	k.cbox("c_p", Transform3D(Basis(), Vector3(0.0, 1.16, 0.0)), Vector3(0.44, 0.62, 0.25), cloth)
-	k.cbox("c_p", Transform3D(Basis(), Vector3(0.0, 1.62, 0.0)), Vector3(0.21, 0.25, 0.23), skin)
-	k.cbox("c_p", Transform3D(Basis(), Vector3(0.0, 1.77, 0.01)), Vector3(0.23, 0.07, 0.25), hair)
-	var hands: Array = [
-		[Vector3(-0.42, 2.02, 0.0), Vector3(0.42, 2.02, 0.0)],
-		[Vector3(-0.32, 0.9, 0.0), Vector3(0.34, 2.08, -0.05)],
-		[Vector3(-0.3, 1.0, -0.2), Vector3(0.3, 1.0, -0.2)],
-		[Vector3(-0.07, 2.08, -0.05), Vector3(0.07, 2.08, -0.05)],
+		var hip := Vector3(sx * 0.1, 0.93, 0.0)
+		var knee := Vector3(sx * 0.11, 0.5, -0.03)
+		var ankle := Vector3(sx * 0.11, 0.09, 0.0)
+		k.climb("c_p", hip, knee, 0.085, 0.065, pants)
+		k.climb("c_p", knee, ankle, 0.065, 0.05, pants)
+		k.cbox("c_p", Transform3D(Basis(), Vector3(sx * 0.11, 0.05, -0.04)), Vector3(0.11, 0.1, 0.25), shoe)
+	# Hips, torso (wide at the shoulders, narrow at the waist), neck.
+	k.climb("c_p", Vector3(0, 0.86, 0), Vector3(0, 1.02, 0), 0.17, 0.16, pants, 0.62)
+	k.climb("c_p", Vector3(0, 1.0, 0), Vector3(0, 1.44, 0), 0.165, 0.215, shirt, 0.6, 10)
+	k.cball("c_p", Vector3(0, 1.43, 0), 0.2, shirt, Vector3(1.05, 0.38, 0.62))   # shoulders
+	k.climb("c_p", Vector3(0, 1.44, 0), Vector3(0, 1.55, 0), 0.05, 0.045, skin)
+	# Head: skull, nose, ears; then hair, a cap, or long hair.
+	var hc := Vector3(0, 1.66, 0)
+	k.cball("c_p", hc, 0.11, skin, Vector3(0.9, 1.08, 1.0))
+	k.cbox("c_p", Transform3D(Basis(), hc + Vector3(0, -0.01, -0.105)), Vector3(0.03, 0.045, 0.04), skin)
+	for sx: float in [-1.0, 1.0]:
+		k.cball("c_p", hc + Vector3(sx * 0.1, 0.0, 0.0), 0.025, skin, Vector3(0.6, 1.0, 1.0), 6)
+	match head:
+		0:
+			k.cball("c_p", hc + Vector3(0, 0.035, 0.012), 0.112, hair, Vector3(0.94, 0.86, 1.03))
+		1:
+			k.cball("c_p", hc + Vector3(0, 0.05, 0.0), 0.115, cap, Vector3(0.95, 0.72, 1.02))
+			k.cbox("c_p", Transform3D(Basis(Vector3.RIGHT, 0.12), hc + Vector3(0, 0.055, -0.15)), Vector3(0.19, 0.015, 0.12), cap)
+			k.cbox("c_p", Transform3D(Basis(), hc + Vector3(0, 0.01, -0.1)), Vector3(0.17, 0.035, 0.02), dark)   # sunglasses
+		2:
+			k.cball("c_p", hc + Vector3(0, 0.03, 0.015), 0.115, hair, Vector3(0.96, 0.9, 1.04))
+			k.climb("c_p", hc + Vector3(0, 0.02, 0.06), hc + Vector3(0, -0.24, 0.08), 0.1, 0.075, hair, 0.55)
+	# Arms: shoulder, elbow, wrist, hand. Short sleeves in the shirt colour.
+	var wrists: Array = [
+		[Vector3(-0.36, 2.0, -0.02), Vector3(0.36, 2.0, -0.02)],
+		[Vector3(-0.24, 0.98, -0.06), Vector3(0.3, 2.04, -0.06)],
+		[Vector3(-0.27, 0.94, -0.04), Vector3(0.2, 1.12, -0.24)],
+		[Vector3(-0.05, 2.0, -0.08), Vector3(0.05, 2.0, -0.08)],
 	][pose]
 	for i in 2:
-		var shoulder := Vector3(-0.26 if i == 0 else 0.26, 1.42, 0.0)
-		var hand: Vector3 = hands[i]
-		var y := (hand - shoulder).normalized()
-		var x := y.cross(Vector3.BACK).normalized() if absf(y.dot(Vector3.BACK)) < 0.95 else Vector3.RIGHT
-		k.cbox("c_p", Transform3D(Basis(x, y, x.cross(y)), (shoulder + hand) * 0.5), Vector3(0.11, shoulder.distance_to(hand), 0.11), skin)
+		var sx := -1.0 if i == 0 else 1.0
+		var shoulder := Vector3(sx * 0.22, 1.4, 0.0)
+		var wrist: Vector3 = wrists[i]
+		# The elbow sits off the shoulder-wrist line, out to the side and back a little.
+		var mid := (shoulder + wrist) * 0.5
+		var reach := shoulder.distance_to(wrist)
+		var bend := sqrt(maxf(0.3 * 0.3 - reach * reach * 0.25, 0.0))
+		var out := Vector3(sx * 0.8, -0.2, 0.35).normalized()
+		var axis := (wrist - shoulder).normalized()
+		out = (out - axis * out.dot(axis)).normalized()
+		var elbow := mid + out * bend
+		k.climb("c_p", shoulder, shoulder.lerp(elbow, 0.45), 0.062, 0.058, shirt)
+		k.climb("c_p", shoulder.lerp(elbow, 0.45), elbow, 0.05, 0.045, skin)
+		k.climb("c_p", elbow, wrist, 0.045, 0.038, skin)
+		k.cball("c_p", wrist + axis * 0.0 + (wrist - elbow).normalized() * 0.05, 0.048, skin, Vector3(0.8, 1.15, 0.6), 6)
+	if pose == 2:
+		# A can in the right hand.
+		k.climb("c_p", wrists[1] + Vector3(0, -0.02, -0.06), wrists[1] + Vector3(0, 0.1, -0.06), 0.035, 0.035, Color(0.75, 0.15, 0.1, 0.0), 1.0, 8)
 	return k.commit()
 
 
 func _spawn_crowd() -> void:
-	var by_pose: Array = [[], [], [], []]
+	var groups := {}   # Vector2i(pose, head) -> people
 	for p in _people:
 		var roll := rng.randf() + float(p[2]) * 0.5
-		by_pose[0 if roll < 0.3 else (1 if roll < 0.6 else (3 if roll < 0.72 else 2))].append(p)
-	for pose in 4:
-		var list: Array = by_pose[pose]
-		if list.is_empty():
-			continue
+		var pose := 0 if roll < 0.3 else (1 if roll < 0.6 else (3 if roll < 0.72 else 2))
+		var head := rng.randi() % 3
+		groups.get_or_add(Vector2i(pose, head), []).append(p)
+	for key in groups:
+		var list: Array = groups[key]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
-		mm.mesh = _person_mesh(pose)
+		mm.mesh = _person_mesh(key.x, key.y)
 		mm.instance_count = list.size()
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])
 			mm.set_instance_custom_data(i, list[i][1])
 		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "Crowd%d" % pose
+		mmi.name = "Crowd%d_%d" % [key.x, key.y]
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.visibility_range_end = 600.0

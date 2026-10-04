@@ -36,6 +36,11 @@ func _start(generator: String, preset: String, db: float):
 		_last = null
 		return null
 	gen.preset = preset
+	if generator == "wind":
+		# The presets' hiss is white noise above 3.5 kHz, rising with speed: over a whole race it
+		# sounds like rain on a plastic roof. Keep only the howl and the low rumble.
+		gen.set_param("hiss/level", 0.0)
+		gen.set_param("whistle/level", minf(gen.get_param("whistle/level"), 0.25))
 	var p := AudioStreamPlayer.new()
 	p.stream = gen
 	p.bus = &"SFX"

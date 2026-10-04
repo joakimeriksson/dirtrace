@@ -54,7 +54,18 @@
    0.46,
    0.3
   ],
-  "tint_strength": 0.6
+  "tint_strength": 0.6,
+  "fill": 0.4,
+  "fill_color": [
+   0.75,
+   0.62,
+   0.9
+  ],
+  "bounce_color": [
+   0.85,
+   0.55,
+   0.45
+  ]
  },
  "main": [
   [

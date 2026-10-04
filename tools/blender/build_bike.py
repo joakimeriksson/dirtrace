@@ -88,20 +88,6 @@ steer_obj.matrix_world = pivot
 #   rider_thigh_* hip -> knee          rider_shin_*   knee -> rider_foot_*
 
 
-def segment(name, a, b, r0, r1, role, extra=()):
-    """A limb from joint a to joint b as one object whose origin is a."""
-    objs = limb(name + "_m", a, b, r0, r1, role) + list(extra)
-    return reorigin(join(name, objs), a)
-
-
-def reorigin(obj, at):
-    """Bake the object's transform into its mesh and put its origin at `at`, unrotated."""
-    at = Vector(at)
-    obj.data.transform(Matrix.Translation(-at) @ obj.matrix_world)
-    obj.matrix_world = Matrix.Translation(at)
-    return obj
-
-
 hip = Vector((0, -0.38, 1.12))
 chest = Vector((0, -0.08, 1.48))
 neck = Vector((0, 0.0, 1.6))

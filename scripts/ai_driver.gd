@@ -19,10 +19,10 @@ var _choice_lap := -1
 var _take: Array[bool] = []
 ## How much each class likes each kind of branch (chance of taking it).
 const LIKES := {
-	"rock": {"bike": 0.75, "buggy": 0.6, "rig": 0.2},
-	"ledge": {"bike": 0.8, "buggy": 0.5, "rig": 0.05},
-	"jump": {"bike": 0.8, "buggy": 0.7, "rig": 0.3},
-	"mud": {"bike": 0.1, "buggy": 0.4, "rig": 0.85},
+	"rock": {"bike": 0.75, "atv": 0.7, "buggy": 0.6, "rally": 0.45, "plugger": 0.3, "rig": 0.2},
+	"ledge": {"bike": 0.8, "atv": 0.75, "buggy": 0.5, "rally": 0.35, "plugger": 0.05, "rig": 0.05},
+	"jump": {"bike": 0.8, "atv": 0.8, "buggy": 0.7, "rally": 0.5, "plugger": 0.4, "rig": 0.3},
+	"mud": {"bike": 0.1, "atv": 0.3, "buggy": 0.4, "rally": 0.05, "plugger": 0.95, "rig": 0.85},
 }
 var _wobble := 0.0
 @onready var vehicle: Vehicle = get_parent()

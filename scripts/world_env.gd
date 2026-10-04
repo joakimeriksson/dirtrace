@@ -25,6 +25,12 @@ static func build(parent: Node, look: Dictionary = {}) -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = float(look.get("ambient", 0.9))
+	# Light in the shadows. A deep blue or purple sky overhead gives almost none (its colour,
+	# in linear light, is a few percent), so shadowed ground came out black; real shadows on
+	# a desert are lit by the glowing haze and the sunlit ground all around. Half the ambient
+	# comes from a warm bounce colour instead of the sky.
+	env.ambient_light_color = _color(look, "bounce_color", Color(0.78, 0.6, 0.48))
+	env.ambient_light_sky_contribution = float(look.get("sky_ambient", 0.45))
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = float(look.get("exposure", 1.0))
@@ -59,6 +65,16 @@ static func build(parent: Node, look: Dictionary = {}) -> void:
 	sun.rotation_degrees = Vector3(-float(look.get("sun_elevation", 24.0)), float(look.get("sun_azimuth", -125.0)), 0.0)
 	apply_shadows(sun, Settings.get_value("video/shadows"))
 	parent.add_child(sun)
+	# Fill: soft light from the sky on the side away from the sun, no shadows, so things in
+	# shadow keep their shape instead of going flat.
+	var fill := DirectionalLight3D.new()
+	fill.name = "Fill"
+	fill.light_color = _color(look, "fill_color", Color(0.7, 0.72, 0.85))
+	fill.light_energy = float(look.get("fill", 0.3))
+	fill.shadow_enabled = false
+	fill.light_specular = 0.2
+	fill.rotation_degrees = Vector3(-50.0, float(look.get("sun_azimuth", -125.0)) + 180.0, 0.0)
+	parent.add_child(fill)
 
 
 ## Sun shadows by the quality setting: 0 off, 1 low (two cascades to 200 m), 2 high (four

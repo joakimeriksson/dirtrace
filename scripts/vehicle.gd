@@ -71,6 +71,10 @@ var surface_query: Callable
 var respawn_query: Callable
 ## func(vehicle) -> Transform3D, where a manual reset puts it: on the road where it is now.
 var reset_query: Callable
+## The class's own grip and rolling drag per surface, times the usual (a mud plugger's tyres
+## bite in mud, a rally car's slick-ish ones don't).
+var _surface_grip: Array = []
+var _surface_drag: Array = []
 var _anchor := Vector3.INF   ## where it's parked (see _hold_still), INF when rolling
 var _ghost := 0.0
 var _tyre_drag := 0.0
@@ -103,6 +107,8 @@ var _dirt_meshes: Array[GeometryInstance3D] = []
 
 func _ready() -> void:
 	_gravity = ProjectSettings.get_setting("physics/3d/default_gravity", 14.0)
+	_surface_grip = def.get("surface_grip", [1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+	_surface_drag = def.get("surface_drag", [1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
 	mass = def.mass
 	max_speed = def.top_speed
 	can_sleep = false
@@ -384,7 +390,7 @@ func _suspension(delta: float, drive: float, brake: float, handbrake: bool) -> v
 		var ws := wf.cross(normal)
 		var v_long := v_pt.dot(wf)
 		var v_lat := v_pt.dot(ws)
-		var mu: float = def.grip * SURFACE_GRIP[surf]
+		var mu: float = def.grip * SURFACE_GRIP[surf] * _surface_grip[surf]
 		var load := minf(spring, mass * _gravity * 2.0 / n_wheels)
 		w.load = load / (mass * _gravity / n_wheels)
 
@@ -399,7 +405,7 @@ func _suspension(delta: float, drive: float, brake: float, handbrake: bool) -> v
 		if handbrake and not w.steer:
 			f_long -= signf(v_long) * minf(mu * load * 0.7, absf(v_long) * m_share / delta)
 			lat_grip = 0.35
-		f_long -= v_long * m_share * SURFACE_DRAG[surf]
+		f_long -= v_long * m_share * SURFACE_DRAG[surf] * _surface_drag[surf]
 		var f_lat: float = -v_lat * m_share * def.lateral_stiffness * lat_grip
 		var limit := mu * load * (lat_grip if handbrake and not w.steer else 1.0)
 		var total := Vector2(f_long, f_lat)
@@ -499,7 +505,11 @@ func _update_boost(delta: float, throttle: float) -> void:
 		if is_player:
 			Sfx.play("boost", 1.0, -2.0)
 		else:
-			Sfx.play_at("boost", global_position, 1.0, 0.0, 15.0)
+			# Rivals boost all the time; their whooshes, all over the field, add up to a hiss
+			# like rain. Only the ones right beside you are heard.
+			var cam := get_viewport().get_camera_3d()
+			if cam and cam.global_position.distance_to(global_position) < 35.0:
+				Sfx.play_at("boost", global_position, 1.0, -6.0, 10.0)
 
 
 ## Gearbox for the engine sound: revs climb through each gear and drop on the shift.

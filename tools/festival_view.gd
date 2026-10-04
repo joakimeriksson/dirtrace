@@ -43,6 +43,7 @@ func _ready() -> void:
 		[Vector3(-52, 2, 2.0), Vector3(-50, -side * (h + 13), 2.6)],
 		[Vector3(125, side * 85, 34), Vector3(0, 0, 3)],
 		[Vector3(-18, h - 4, 1.7), Vector3(6, h + 7, 1.6)],
+		[Vector3(-30, h - 1.0, 1.6), Vector3(-26, h + 6, 1.4)],
 	]
 
 

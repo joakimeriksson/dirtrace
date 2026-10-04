@@ -258,12 +258,6 @@
    "wavelength": 26
   },
   {
-   "type": "drop",
-   "at": 17.55,
-   "height": 2.4,
-   "approach": 60
-  },
-  {
    "type": "start",
    "at": 0.0
   }

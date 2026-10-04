@@ -1,7 +1,7 @@
 # Dirtrace
 
 Mad-Max-style off-road racing in the desert mountains, in the spirit of Motorstorm: buggies,
-armoured war rigs and dirt bikes in one pack, on a wide dirt track with a canyon, a gully jump,
+rally cars, quads, dirt bikes, mud pluggers and armoured war rigs in one pack, on a wide dirt track with a canyon, a gully jump,
 a split route and a mud crossing. Godot 4.7, GDScript.
 
 ## Run
@@ -55,7 +55,7 @@ python3 tools/track/bake_track.py tools/track/thunderhead_mesa.json tracks/thund
 python3 tools/track/bake_track.py tools/track/sludge_basin.json tracks/sludge
 python3 tools/fetch_textures.py           # CC0 textures from Poly Haven -> assets/textures/
 python3 tools/pack_terrain_textures.py    # -> assets/terrain/*.png (git-ignored, needed to run)
-for v in buggy rig bike; do
+for v in buggy rally atv bike plugger rig; do
   /Applications/Blender.app/Contents/MacOS/Blender -b -P tools/blender/build_$v.py -- models/vehicles/$v.glb
 done
 tools/sync_gamesynth.sh                   # rebuild and copy the sound engine
@@ -83,6 +83,7 @@ Files named `race_*` play during races and on the title screen.
 - `godot --headless --path . res://tools/air_test.tscn`: holding the throttle must not pitch the player's vehicle in the air.
 - `DR_SHOTS=<dir> godot --path . res://tools/model_view.tscn`: turntable renders of the models.
 - `DR_TRACK=<id> DR_SHOTS=<dir> godot --path . res://tools/festival_view.tscn`: six views of a track's festival.
+- `DR_AUTOPILOT=1 DR_SHOTS=<dir> godot --path . res://tools/audio_capture.tscn`: records what each audio bus (tyres, engines, effects) actually plays during a race, to WAV files, with the speakers silent.
 
 ## Credits
 

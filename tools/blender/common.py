@@ -341,3 +341,61 @@ def part(name, obj):
 def join_parts():
     for name, objs in PARTS.items():
         join("part_" + name, objs)
+
+
+def reorigin(obj, at):
+    """Bake the object's transform into its mesh and put its origin at `at`, unrotated."""
+    at = Vector(at)
+    obj.data.transform(Matrix.Translation(-at) @ obj.matrix_world)
+    obj.matrix_world = Matrix.Translation(at)
+    return obj
+
+
+def segment(name, a, b, r0, r1, role, extra=()):
+    """A limb from joint a to joint b as one object whose origin is a."""
+    objs = limb(name + "_m", a, b, r0, r1, role) + list(extra)
+    return reorigin(join(name, objs), a)
+
+
+def build_rider(hip, chest, neck, grips, knees, feet, helmet_role="paint"):
+    """A seated rider as separate body segments, each with its origin at the joint it hangs
+    from, plus empties at the hands and feet, named the way the game's RiderRig expects:
+      rider_torso   hip -> neck          rider_head     neck
+      rider_upper_* shoulder -> elbow    rider_fore_*   elbow -> rider_grip_*
+      rider_thigh_* hip -> knee          rider_shin_*   knee -> rider_foot_*
+    `grips`, `knees` and `feet` map the side (-1 left, +1 right) to a point."""
+    hip, chest, neck = Vector(hip), Vector(chest), Vector(neck)
+    pads = []
+    for s in (-1, 1):
+        shoulder = chest + Vector((s * 0.19, 0.0, 0.02))
+        pads.append(ball(f"rider_pad{s}", 0.1, shoulder + Vector((0, 0, 0.05)), "rust", scale=(1.1, 1, 0.6)))
+    segment("rider_torso", hip, neck - Vector((0, 0.02, 0.05)), 0.17, 0.2, "leather", pads)
+    head_parts = [
+        ball("rider_helmet", 0.15, neck + Vector((0, 0.06, 0.14)), helmet_role, scale=(0.95, 1.1, 1.0)),
+        box("rider_visor", (0.2, 0.06, 0.07), neck + Vector((0, 0.2, 0.13)), "glass", bev=0.02),
+        box("rider_goggles", (0.24, 0.05, 0.06), neck + Vector((0, 0.19, 0.2)), "chrome", bev=0.015),
+    ]
+    reorigin(join("rider_head", head_parts), neck)
+    for s in (-1, 1):
+        side = "l" if s < 0 else "r"
+        shoulder = chest + Vector((s * 0.19, 0.0, 0.02))
+        grip = Vector(grips[s])
+        elbow = shoulder.lerp(grip, 0.5) + Vector((s * 0.1, -0.06, -0.08))
+        segment(f"rider_upper_{side}", shoulder, elbow, 0.07, 0.06, "leather")
+        segment(f"rider_fore_{side}", elbow, grip, 0.06, 0.05, "leather", [ball(f"rider_glove{s}", 0.055, grip, "dark")])
+        empty(f"rider_grip_{side}", grip)
+        knee = Vector(knees[s])
+        foot = Vector(feet[s])
+        segment(f"rider_thigh_{side}", hip + Vector((s * 0.12, 0, -0.03)), knee, 0.1, 0.08, "cloth")
+        segment(f"rider_shin_{side}", knee, foot + Vector((0, 0, 0.08)), 0.08, 0.07, "cloth",
+                [box(f"rider_boot{s}", (0.11, 0.24, 0.12), foot + Vector((0, 0.04, 0.03)), "dark", bev=0.03)])
+        empty(f"rider_foot_{side}", foot + Vector((0, 0, 0.08)))
+
+
+def steer_pivot(obj, at, rake):
+    """Re-origin a steering group on its pivot `at`, with its local Z up the steering axis
+    (tilted back by `rake` radians), so the game can turn it about its own Y axis."""
+    pivot = Matrix.Translation(Vector(at)) @ Matrix.Rotation(rake, 4, "X")
+    obj.data.transform(pivot.inverted() @ obj.matrix_world)
+    obj.matrix_world = pivot
+    return obj

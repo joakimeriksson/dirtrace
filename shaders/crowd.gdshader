@@ -1,8 +1,9 @@
 shader_type spatial;
-// The festival crowd: blocky figures drawn by the hundred. Each one hops, sways and waves its
+// The festival crowd: little people drawn by the hundred. Each one hops, sways and waves its
 // raised arms on its own beat; `excitement` (0 calm .. 1 going wild) comes from the Festival.
-// Vertex colour alpha says what a part is: 1 shirt (takes the figure's own colour), 0.5 skin,
-// 0 a fixed colour. INSTANCE_CUSTOM is (shirt colour, a random number per figure).
+// Vertex colour alpha says what a part is: 1 shirt (the figure's own colour), 0.875 cap,
+// 0.75 hair, 0.5 skin, 0.25 trousers, 0 a fixed colour. INSTANCE_CUSTOM is (shirt colour, a
+// random number per figure) and the random number picks the rest.
 render_mode cull_disabled, diffuse_lambert, specular_disabled;
 
 uniform float excitement = 0.5;
@@ -25,12 +26,25 @@ void vertex() {
 	VERTEX.x += sin(TIME * rate * 0.5 + ph) * 0.16 * arm * (0.4 + e);
 	VERTEX.x += sin(TIME * 1.3 + ph) * 0.03 * tall;
 	VERTEX.z += cos(TIME * 1.1 + ph * 1.7) * 0.03 * tall;
-	vec3 skin = mix(vec3(0.3, 0.18, 0.12), vec3(0.82, 0.6, 0.47), h1(id * 5.3));
+	// Each figure's own colours, from its random number: skin, hair, trousers, cap.
+	vec3 skin = mix(vec3(0.28, 0.17, 0.11), vec3(0.85, 0.63, 0.5), h1(id * 5.3));
+	float hh = h1(id * 9.1);
+	vec3 hair = hh < 0.35 ? vec3(0.05, 0.04, 0.035) : (hh < 0.65 ? vec3(0.28, 0.17, 0.09) : (hh < 0.85 ? vec3(0.72, 0.58, 0.32) : vec3(0.62, 0.6, 0.58)));
+	float ph2 = h1(id * 13.7);
+	vec3 trousers = ph2 < 0.4 ? vec3(0.13, 0.17, 0.3) : (ph2 < 0.65 ? vec3(0.42, 0.36, 0.25) : (ph2 < 0.85 ? vec3(0.08, 0.08, 0.09) : vec3(0.3, 0.32, 0.22)));
+	float pc = h1(id * 17.3);
+	vec3 capc = pc < 0.3 ? vec3(0.08, 0.08, 0.1) : (pc < 0.55 ? vec3(0.75, 0.2, 0.1) : (pc < 0.8 ? vec3(0.85, 0.82, 0.75) : INSTANCE_CUSTOM.rgb * 0.7));
 	col = COLOR.rgb;
-	if (COLOR.a > 0.75) {
+	if (COLOR.a > 0.94) {
 		col = INSTANCE_CUSTOM.rgb * COLOR.rgb;
-	} else if (COLOR.a > 0.25) {
+	} else if (COLOR.a > 0.81) {
+		col = capc;
+	} else if (COLOR.a > 0.62) {
+		col = hair;
+	} else if (COLOR.a > 0.37) {
 		col = skin;
+	} else if (COLOR.a > 0.12) {
+		col = trousers;
 	}
 	col = pow(col, vec3(2.2));   // the colours above are sRGB values
 }

@@ -155,3 +155,10 @@ Still open from the analysis, in suggested order:
 ### Later on 2026-10-04
 - **Festival at every start line**, modelled on pictures of MotorStorm's Monument Valley festival: about 950 animated spectators, three grandstands, a stage, a camp of about 110 tents and 80 parked trucks, flags, bunting, fires, a balloon, fireworks at the start and finish. Each track has its own theme (Rust Carnival, Mesa Burn, Mudfest).
 - **Engines switched to gamesynth's new physical `piston` engine**: buggy "Blown V8", rig "War rig V8" (diesel V8, turbo, engine brake), bike "Thumper". Levels matched to the old presets by measurement; not yet judged by ear.
+
+### Later on 2026-10-04 (2)
+- **Settings page** from the title and pause menus: audio levels, video (quality, shadows, v-sync, fullscreen, fps counter), gameplay (units, camera, shake, rumble, hints).
+- **Three new classes**: RATTLER (4WD quad with rider), SANDSTORM (rally car, best on hard ground, worst in mud), MUDHOG (mud plugger, best in mud and water). Per-class surface grip and drag. The rival field now has one of each plus two bikes.
+- **Crowd**: shaped figures with faces, hair, caps and sunglasses, bent limbs, shoes, cans; colours vary per person.
+- **Dark shadows fixed**: the sky gave shadows almost no light (a dark sky in linear light), so shadowed ground rendered black on Thunderhead. Half the ambient light is now a warm bounce colour, plus a soft fill light from the sky side.
+- **"Rain" sound**: recorded every audio bus in a race. Tyres were a clean low rumble; the hiss came from the desert wind's 3.5 kHz hiss layer (removed) and rivals' boost whooshes from all over the field (now only within 35 m).

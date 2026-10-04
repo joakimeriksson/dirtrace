@@ -70,7 +70,7 @@ static var _log := OS.has_environment("DR_SFX_LOG")
 
 func _stream_for(name: String) -> AudioStream:
 	if _log:
-		print("SFX ", name)
+		print("SFX %.1f %s" % [Time.get_ticks_msec() / 1000.0, name])
 	if _streams.has(name):
 		return _streams[name]
 	var generator := _make_generator(name)
