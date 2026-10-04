@@ -26,6 +26,11 @@ DR_VEHICLE=bike godot --path . res://scenes/race.tscn
 
 Boost heats the engine. Past 80% the gauge flashes; at 100% it blows. Mud and water cool it faster.
 
+Difficulty (Easy, Normal, Hard) is on the track screen (↑ ↓) and in Settings. It sets how hard
+the rivals corner, their top speed, how close to blowing up they run the boost, and how much
+they ease off when far ahead of you (Easy most, Hard not at all). The table is
+`Game.DIFFICULTIES` in `scripts/game.gd`.
+
 ## Layout
 
 - `scripts/vehicle.gd`: raycast-suspension rigid body with a friction circle per tyre, traction
@@ -35,8 +40,8 @@ Boost heats the engine. Past 80% the gauge flashes; at 100% it blows. Mud and wa
   the GPU terrain mesh and surface queries, `scenery.gd` the props.
 - `scripts/ai_driver.gd`: follows the line, brakes by corner radius, boosts on straights,
   picks the branch, recovers from spins and getting lost.
-- `scripts/engine_audio.gd`, `sfx.gd`, `ambience.gd`: sound, from the gamesynth GDExtension
-  (`addons/gamesynth`, built from `~/work/gamesynth`), plus two model files in `audio/models/`.
+- `scripts/engine_audio.gd`, `sfx.gd`, `ambience.gd`: sound, from the brusverk (formerly
+  gamesynth) GDExtension (`addons/gamesynth`, built from `~/work/gamesynth`), plus two model files in `audio/models/`.
 - `shaders/`: terrain, desert sky, vehicle paint and dirt overlay, banner, water.
 
 ## The festival
@@ -74,6 +79,8 @@ Files named `race_*` play during races and on the title screen.
 - `DR_SHOTS=<dir>` and `DR_SHOT_EVERY=<s>`: save screenshots.
 - `DR_NO_MUSIC=1`: no music.
 - `DR_GARAGE=1`: open straight into the garage.
+- `DR_DIFFICULTY=easy|normal|hard`: override the difficulty setting.
+- `DR_PLAYER_SKILL=<0..1>`: with `DR_AUTOPILOT`, how fast the autopilot drives (a stand-in for a human; prints where it finished).
 - `godot --headless --path . res://tools/drive_test.tscn`: physics on flat ground.
 - `DR_SHOTS=<dir> godot --path . res://tools/still_test.tscn` then `python3 tools/still_diff.py <dir>`: what moves when nothing should (creeping vehicles, swimming terrain).
 - `DR_AUTOPILOT=1 [DR_VEHICLE=bike] godot --path . res://tools/motion_audit.tscn`: camera judder and body shake numbers.
@@ -89,4 +96,4 @@ Files named `race_*` play during races and on the title screen.
 ## Credits
 
 Textures: Poly Haven, CC0 (`assets/textures/CREDITS.txt`). Fonts: Black Ops One and Oswald,
-SIL OFL (`assets/fonts/`). Music: ACE-Step 1.5 XL. Sound: gamesynth.
+SIL OFL (`assets/fonts/`). Music: ACE-Step 1.5 XL. Sound: brusverk.

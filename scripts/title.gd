@@ -21,6 +21,7 @@ var _tag: Label
 var _press: Label
 var _name: Label
 var _class: Label
+var _difficulty: Label
 var _blurb: Label
 var _stats: Control
 var _spot: Transform3D
@@ -135,6 +136,8 @@ func _build_ui() -> void:
 	_blurb.position = Vector2(96, 310)
 	_blurb.size = Vector2(620, 120)
 	_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_difficulty = _label(_ui, 40, RUST)
+	_difficulty.position = Vector2(96, 470)
 	_stats = Control.new()
 	_stats.position = Vector2(96, 450)
 	_stats.size = Vector2(560, 220)
@@ -165,10 +168,11 @@ func _set_mode(mode: int) -> void:
 	_blurb.visible = mode != LOGO
 	_stats.visible = mode == GARAGE
 	_map.visible = mode == TRACKS
+	_difficulty.visible = mode == TRACKS
 	_menu.visible = mode == LOGO
 	if mode == LOGO:
 		(_menu.get_child(0) as Button).grab_focus.call_deferred()
-	_press.text = ["↑ ↓ CHOOSE   ·   ENTER / ✕ SELECT", "◀ ▶ TRACK   ·   ENTER / ✕ CHOOSE   ·   ESC BACK", "◀ ▶ VEHICLE   ·   ENTER / ✕ RACE   ·   ESC TRACKS"][mode]
+	_press.text = ["↑ ↓ CHOOSE   ·   ENTER / ✕ SELECT", "◀ ▶ TRACK   ·   ↑ ↓ DIFFICULTY   ·   ENTER / ✕ CHOOSE   ·   ESC BACK", "◀ ▶ VEHICLE   ·   ENTER / ✕ RACE   ·   ESC TRACKS"][mode]
 	if mode == TRACKS:
 		_show_track()
 	elif mode == GARAGE:
@@ -187,6 +191,7 @@ func _show_track() -> void:
 	_name.text = String(info.name).to_upper()
 	_class.text = "TRACK %d OF %d   ·   %.1f KM   ·   %d LAPS   ·   %d ROUTES" % [_track_index + 1, Game.TRACKS.size(), float(info.get("length", 0)) / 1000.0, int(info.get("laps", 3)), 1 + (info.get("branches", []) as Array).size()]
 	_blurb.text = info.get("blurb", "")
+	_difficulty.text = "DIFFICULTY   ▲ %s ▼" % Game.difficulty().name
 	_map.texture = load(Game.track_dir(id).path_join("map.png"))
 
 
@@ -279,6 +284,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_show_track()
 		elif event.is_action_pressed("ui_right") or event.is_action_pressed("steer_right"):
 			_track_index = posmod(_track_index + 1, Game.TRACKS.size())
+			_show_track()
+		elif event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down"):
+			var order: Array = Game.DIFFICULTY_ORDER
+			var i := order.find(Settings.get_value("game/difficulty"))
+			Settings.set_value("game/difficulty", order[posmod(i + (1 if event.is_action_pressed("ui_up") else -1), order.size())])
+			Settings.save()
 			_show_track()
 		elif event.is_action_pressed("ui_accept"):
 			var id: String = Game.TRACKS[_track_index]

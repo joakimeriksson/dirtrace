@@ -8,6 +8,9 @@ extends Node
 @export var skill := 1.0
 @export var lane := 0.0             ## preferred offset from the centre line, metres (+ right)
 @export var aggression := 0.5       ## how close to the limit it runs the boost
+## Set by the race each tick: catch-up. Below 1 when this driver is far ahead of the player.
+var pace := 1.0
+var _top_share := 1.0   ## the difficulty's cap on top speed
 @export var takes_branch := 0.5     ## chance of taking the branch each lap
 
 var race: Node        ## the Race, for the track and the vehicle's track state
@@ -32,7 +35,9 @@ func setup(p_race: Node, p_skill: float, p_lane: float) -> void:
 	race = p_race
 	skill = p_skill
 	lane = p_lane
-	aggression = randf_range(0.3, 0.9)
+	aggression = randf_range(0.3, 0.9) * float(Game.difficulty().get("boost", 1.0))
+	# The player's own vehicle, on autopilot, isn't held back by the difficulty.
+	_top_share = 1.0 if vehicle.is_player else float(Game.difficulty().get("top", 1.0))
 	takes_branch = randf_range(0.2, 0.8)
 	_wobble = randf() * 100.0
 
@@ -132,11 +137,16 @@ func _physics_process(delta: float) -> void:
 	var grip: float = vehicle.def.grip * 0.62 * skill
 	var allowed := INF
 	var reach := int((speed * 2.0 + 20.0) / track.step)
+	var here_y: float = line.points[i].y
 	for k in range(0, reach, 2):
 		var r := _radius_ahead(track, state, k)
 		var corner := sqrt(grip * g * r)
-		allowed = minf(allowed, sqrt(corner * corner + 2.0 * 9.0 * k * track.step))
-	var top: float = vehicle.def.top_speed * (0.86 + 0.14 * skill)
+		# Braking downhill takes longer: gravity pulls along the slope.
+		var dist := maxf(k * track.step, 0.1)
+		var fall := maxf(here_y - line.points[line.at(i + k)].y, 0.0) / dist
+		var decel := maxf(9.0 - g * fall, 4.0)
+		allowed = minf(allowed, sqrt(corner * corner + 2.0 * decel * dist))
+	var top: float = vehicle.def.top_speed * (0.86 + 0.14 * skill) * pace * _top_share
 	allowed = minf(allowed, top)
 	var throttle := 1.0
 	var brake := 0.0

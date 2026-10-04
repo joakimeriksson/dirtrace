@@ -130,7 +130,12 @@ func _spawn_vehicles() -> void:
 			var ai := AIDriver.new()
 			ai.name = "Driver"
 			v.add_child(ai)
-			ai.setup(self, randf_range(0.9, 1.0) if not g.player else 1.0, randf_range(-4.0, 4.0))
+			var skill_range: Array = Game.difficulty().skill
+			var skill := randf_range(skill_range[0], skill_range[1])
+			if g.player:
+				# Autopilot: DR_PLAYER_SKILL stands in for a human's pace in tests.
+				skill = float(OS.get_environment("DR_PLAYER_SKILL")) if OS.has_environment("DR_PLAYER_SKILL") else 1.0
+			ai.setup(self, skill, randf_range(-4.0, 4.0))
 			if g.player:
 				player = v
 		var ea := EngineAudio.new()
@@ -220,6 +225,7 @@ func _physics_process(delta: float) -> void:
 		v.progress = _laps[v] + float(st.main) / n if _sector[v] > 0 or st.main < n / 2 else _laps[v] + float(st.main) / n - 1.0
 	if v_player_cooking():
 		_overheat_beeps(delta)
+	_catch_up(delta)
 	if Game.demo():
 		_demo_tick(delta)
 	elif Game.autopilot():
@@ -357,6 +363,29 @@ func _overheat_beeps(delta: float) -> void:
 			Input.start_joy_vibration(0, 0.2 + 0.5 * k, 0.1 + 0.4 * k, 0.06)
 
 
+## Catch-up, by difficulty: rivals well ahead of the player ease off, rivals well behind push
+## a little, so the race stays a race. Nothing on Hard, nothing once the player has finished.
+func _catch_up(delta: float) -> void:
+	var d := Game.difficulty()
+	var ease: float = d.get("ease", 0.0)
+	var push: float = d.get("push", 0.0)
+	var length := track.length()
+	var from: float = d.get("from", 40.0)
+	var full: float = d.get("full", 260.0)
+	for v in vehicles:
+		var ai := v.get_node_or_null("Driver") as AIDriver
+		if ai == null or v == player:
+			continue
+		var target := 1.0
+		if player and started and not _finish.has(player) and not Game.demo():
+			var gap := (v.progress - player.progress) * length   # metres, + ahead of the player
+			if gap > 0.0:
+				target = 1.0 - ease * smoothstep(from, full, gap)
+			else:
+				target = 1.0 + push * smoothstep(from, full, -gap)
+		ai.pace = move_toward(ai.pace, target, delta * 0.05)
+
+
 func _tick_countdown(delta: float) -> void:
 	var before := ceili(_countdown)
 	_countdown -= delta
@@ -388,6 +417,8 @@ func _complete_lap(v: Vehicle) -> void:
 		if v == player:
 			Sfx.play("finish")
 			hud.player_finished(position_of(v))
+			if Game.autopilot():
+				print("PLAYER FINISHED %d of %d in %.1f s" % [position_of(v), vehicles.size(), race_time])
 			scenery.festival.celebrate(10)
 			# Hand the wheel to the AI for the victory lap.
 			var d := v.get_node_or_null("Driver")

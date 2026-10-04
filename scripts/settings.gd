@@ -24,6 +24,7 @@ const DEFAULTS := {
 	"game/camera_shake": true,
 	"game/show_controls": true,
 	"game/minimap": true,
+	"game/difficulty": "normal",
 }
 const BUSES := {"audio/master": "Master", "audio/music": "Music", "audio/effects": "SFX", "audio/engines": "Engines"}
 

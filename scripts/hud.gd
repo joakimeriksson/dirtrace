@@ -242,6 +242,9 @@ func show_results(results: Array) -> void:
 	var title := _label(box, 64, RUST)
 	title.text = "RESULTS"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var level := _label(box, 24, BONE, false)
+	level.text = "%s  ·  %s" % [race.track.name.to_upper(), Game.difficulty().name]
+	level.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for i in results.size():
 		var r: Dictionary = results[i]
 		var l := _label(box, 30, RUST if r.player else BONE, false)

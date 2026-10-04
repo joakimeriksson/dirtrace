@@ -9,6 +9,21 @@ const LAPS := 3
 ## The tracks, in menu order (folders under res://tracks, baked by tools/track/bake_track.py).
 const TRACKS := ["rustback", "thunderhead", "sludge"]
 
+## Difficulty: how fast and bold the rivals are, and how much the field adapts to you.
+##   skill     the rivals' pace, picked per rival from this range (1.0 is flat out); mostly how
+##             hard they dare to corner
+##   top       their top speed, as a share of what their machine can do
+##   boost     how close to blowing up they run their boost (1.0 as bold as they get)
+##   ease      up to this much slower when well ahead of you (catch-up)
+##   push      up to this much faster when well behind you (keeps them in your mirrors)
+##   from/full metres of gap where catch-up starts and where it reaches full strength
+const DIFFICULTIES := {
+	"easy": {"name": "EASY", "skill": [0.55, 0.68], "top": 0.9, "boost": 0.4, "ease": 0.25, "push": 0.0, "from": 20.0, "full": 160.0},
+	"normal": {"name": "NORMAL", "skill": [0.76, 0.88], "top": 0.97, "boost": 0.75, "ease": 0.12, "push": 0.03, "from": 35.0, "full": 220.0},
+	"hard": {"name": "HARD", "skill": [0.9, 1.0], "boost": 1.0, "ease": 0.0, "push": 0.0},
+}
+const DIFFICULTY_ORDER := ["easy", "normal", "hard"]
+
 var track_id := "rustback"
 var vehicle_id := "buggy"
 var paint_index := 0
@@ -57,6 +72,11 @@ func _input(event: InputEvent) -> void:
 			if not String(a).begins_with("ui_text") and event.is_action(a):
 				actions.append(a)
 		print("Pad button %d -> %s" % [event.button_index, actions])
+
+
+static func difficulty() -> Dictionary:
+	var id: String = OS.get_environment("DR_DIFFICULTY") if OS.has_environment("DR_DIFFICULTY") else Settings.get_value("game/difficulty")
+	return DIFFICULTIES.get(id, DIFFICULTIES.normal)
 
 
 func track_dir(id := "") -> String:

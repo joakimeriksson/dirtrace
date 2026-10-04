@@ -34,6 +34,7 @@ static func _layout() -> Array:
 			["Frame-rate counter", "video/fps_counter", "toggle"],
 		]],
 		["GAMEPLAY", [
+			["Difficulty", "game/difficulty", "choice", [["Easy", "easy"], ["Normal", "normal"], ["Hard", "hard"]]],
 			["Speed units", "game/units", "choice", [["km/h", "kmh"], ["mph", "mph"]]],
 			["Camera", "game/camera", "choice", [["Chase", 0], ["Far chase", 1], ["Bumper", 2]]],
 			["Camera shake", "game/camera_shake", "toggle"],
