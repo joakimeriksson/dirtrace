@@ -70,6 +70,8 @@ Files named `race_*` play during races and on the title screen.
 - `DR_SHOTS=<dir> godot --path . res://tools/still_test.tscn` then `python3 tools/still_diff.py <dir>`: what moves when nothing should (creeping vehicles, swimming terrain).
 - `DR_AUTOPILOT=1 [DR_VEHICLE=bike] godot --path . res://tools/motion_audit.tscn`: camera judder and body shake numbers.
 - `DR_CRASH_LOG=1`: print why each crash happened.
+- `DR_ROUTE_LOG=1`: print each AI's route plan and when racers take or leave a branch.
+- `godot --headless --path . res://tools/air_test.tscn`: holding the throttle must not pitch the player's vehicle in the air.
 - `DR_SHOTS=<dir> godot --path . res://tools/model_view.tscn`: turntable renders of the models.
 
 ## Credits
