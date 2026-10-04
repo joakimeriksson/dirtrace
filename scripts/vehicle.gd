@@ -30,6 +30,8 @@ const GHOST_LAYER := 16
 
 @export var def: Dictionary = VehicleDefs.BUGGY
 var is_player := false
+## A human is steering (set by PlayerDriver): the class's rider aids apply.
+var assisted := false
 var racer_name := "Racer"
 var paint := Color.WHITE
 
@@ -74,6 +76,7 @@ var reset_query: Callable
 ## The class's own grip and rolling drag per surface, times the usual (a mud plugger's tyres
 ## bite in mud, a rally car's slick-ish ones don't).
 var _surface_grip: Array = []
+var _wheelbase := 2.5
 var _surface_drag: Array = []
 var _anchor := Vector3.INF   ## where it's parked (see _hold_still), INF when rolling
 var _ghost := 0.0
@@ -108,6 +111,12 @@ var _dirt_meshes: Array[GeometryInstance3D] = []
 func _ready() -> void:
 	_gravity = ProjectSettings.get_setting("physics/3d/default_gravity", 14.0)
 	_surface_grip = def.get("surface_grip", [1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+	var front := INF
+	var rear := -INF
+	for spec in def.wheels:
+		front = minf(front, spec.pos.z)
+		rear = maxf(rear, spec.pos.z)
+	_wheelbase = maxf(rear - front, 0.5)
 	_surface_drag = def.get("surface_drag", [1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
 	mass = def.mass
 	max_speed = def.top_speed
@@ -290,7 +299,15 @@ func _physics_process(delta: float) -> void:
 	var steer := 0.0 if controls_locked else steer_in
 	var speed_ratio := clampf(absf(speed) / def.top_speed, 0.0, 1.0)
 	var steer_limit := lerpf(def.steer_max, def.steer_fast, sqrt(speed_ratio))
-	_steer = move_toward(_steer, steer * steer_limit, delta * (1.6 if def.get("bike", false) else 3.0))
+	# Rider aids, for a human at the controls (AI drivers steer precisely and were tuned without).
+	if def.has("steer_assist") and assisted:
+		# Full input asks for the tightest turn the tyres can hold at this speed, not more:
+		# beyond that a short machine just scrubs speed and swings about.
+		var hold: float = atan(def.steer_assist * def.grip * _gravity * _wheelbase / maxf(speed * speed, 1.0))
+		steer_limit = minf(steer_limit, hold)
+	# From centre to full lock in `steer_time` seconds, whatever the lock is at this speed.
+	var rate: float = steer_limit / def.steer_time if def.has("steer_time") and assisted else 3.0
+	_steer = move_toward(_steer, steer * steer_limit, delta * rate)
 
 	_update_boost(delta, throttle)
 	var top: float = def.top_speed * (1.22 if boosting else 1.0)
@@ -537,7 +554,7 @@ func _air_control(delta: float, b: Basis, steer: float) -> void:
 	# Pitch only from the lean input (right stick or I/K). Throttle must not pitch the vehicle:
 	# everyone holds the gas over a jump, and that used to put the player on their nose.
 	var lean := lean_in
-	angular_velocity += (b.x * -lean * 2.2 + b.y * -steer * 0.7) * k * delta
+	angular_velocity += (b.x * -lean * 2.2 + b.y * -steer * float(def.get("air_yaw", 0.7))) * k * delta
 	if absf(lean) < 0.1:
 		# Hands off: the nose drifts toward the direction of flight, so a jump lands on the
 		# wheels unless the driver deliberately pitches it.
@@ -611,6 +628,13 @@ func _bike_balance(delta: float, b: Basis, steer: float) -> void:
 	var err := b.y.cross(ground_up).dot(fwd)
 	var roll_rate := angular_velocity.dot(fwd)
 	angular_velocity += fwd * (err * 14.0 - roll_rate * 9.0) * delta
+	if grounded and absf(speed) > 3.0 and def.has("yaw_follow") and assisted:
+		# Turn at the rate the steering asks for (a bicycle's: speed x tan(steer) / wheelbase),
+		# no more and no less. The tyres alone overshoot it on such a short, light machine and
+		# swing back, which reads as twitchy.
+		var want := -speed * tan(_steer) / _wheelbase
+		var have := angular_velocity.dot(b.y)
+		angular_velocity += b.y * (want - have) * minf(float(def.yaw_follow) * delta, 1.0)
 
 
 func _track_flip(delta: float, up: Vector3) -> void:

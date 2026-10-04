@@ -104,9 +104,18 @@ const BIKE := {
 	"brake_force": 3000.0,
 	"grip": 1.5,
 	"lateral_stiffness": 8.0,
-	"steer_max": 0.42,
+	"steer_max": 0.38,
 	"steer_fast": 0.06,
+	## Rider aids, on the player's bike only: full input is capped at this share of the tightest
+	## turn the tyres can hold, it takes `steer_time` seconds to wind on, the turn rate follows
+	## the steering (`yaw_follow`), and `steer_expo` softens the stick near the centre. Without
+	## them the short, light bike swung about at the slightest touch.
+	"steer_assist": 0.95,
+	"steer_time": 0.22,
+	"steer_expo": 1.4,
+	"yaw_follow": 8.0,   ## how firmly the turn rate follows the steering (1/s)
 	"air_control": 2.6,
+	"air_yaw": 0.3,      ## spinning in the air: less than the cars (0.7)
 	"crash_dv": 19.0,
 	"bike": true,
 	## Rotational inertia as if the bike were a box this big. Its real shape (narrow, 240 kg)
