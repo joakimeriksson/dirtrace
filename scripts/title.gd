@@ -29,6 +29,8 @@ var _mode := LOGO
 var _track_index := 0
 var _track_info := {}
 var _map: TextureRect
+var _menu: VBoxContainer
+var _settings: SettingsMenu
 
 
 func _ready() -> void:
@@ -60,6 +62,8 @@ func _ready() -> void:
 		_set_garage(true)
 	elif OS.has_environment("DR_TRACKS"):
 		_set_mode(TRACKS)
+	elif OS.has_environment("DR_SETTINGS"):
+		_open_settings.call_deferred()
 	if Game.autopilot():
 		Game.start_race.call_deferred(Game.vehicle_id)
 
@@ -107,6 +111,17 @@ func _build_ui() -> void:
 	tag.text = "MAD MACHINES  ·  DIRTY MOUNTAINS  ·  NO RULES"
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	preload("res://scripts/hud.gd").pin(tag, Vector2(0.5, 0), Vector2(-800, 330), Vector2(1600, 50))
+	# The front menu: race, settings, quit.
+	_menu = VBoxContainer.new()
+	_menu.alignment = BoxContainer.ALIGNMENT_CENTER
+	_menu.add_theme_constant_override("separation", 6)
+	preload("res://scripts/hud.gd").pin(_menu, Vector2(0.5, 1), Vector2(-220, -420), Vector2(440, 240))
+	_ui.add_child(_menu)
+	for item in [["RACE", func(): _set_mode(TRACKS)], ["SETTINGS", _open_settings], ["QUIT", func(): get_tree().quit()]]:
+		var b := SettingsMenu.make_button(item[0], 52)
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.pressed.connect(item[1])
+		_menu.add_child(b)
 	_press = _label(_ui, 44, BONE)
 	_press.text = "PRESS ENTER / ✕"
 	_press.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -150,7 +165,10 @@ func _set_mode(mode: int) -> void:
 	_blurb.visible = mode != LOGO
 	_stats.visible = mode == GARAGE
 	_map.visible = mode == TRACKS
-	_press.text = ["PRESS ENTER / ✕", "◀ ▶ TRACK   ·   ENTER / ✕ CHOOSE   ·   ESC BACK", "◀ ▶ VEHICLE   ·   ENTER / ✕ RACE   ·   ESC TRACKS"][mode]
+	_menu.visible = mode == LOGO
+	if mode == LOGO:
+		(_menu.get_child(0) as Button).grab_focus.call_deferred()
+	_press.text = ["↑ ↓ CHOOSE   ·   ENTER / ✕ SELECT", "◀ ▶ TRACK   ·   ENTER / ✕ CHOOSE   ·   ESC BACK", "◀ ▶ VEHICLE   ·   ENTER / ✕ RACE   ·   ESC TRACKS"][mode]
 	if mode == TRACKS:
 		_show_track()
 	elif mode == GARAGE:
@@ -231,10 +249,29 @@ func _process(delta: float) -> void:
 		camera.look_at(center + Vector3.UP * 3.0, Vector3.UP)
 
 
+func _open_settings() -> void:
+	_menu.visible = false
+	_logo.visible = false
+	_tag.visible = false
+	_press.visible = false
+	_settings = SettingsMenu.new()
+	add_child(_settings)
+	_settings.closed.connect(func():
+		_settings = null
+		_press.visible = true
+		_set_mode(LOGO)
+		(_menu.get_child(1) as Button).grab_focus.call_deferred())
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _settings:
+		return
 	if _mode == LOGO:
-		if event.is_action_pressed("ui_accept"):
-			_set_mode(TRACKS)
+		# The front menu's buttons handle accept themselves (a focused button fires on the
+		# release, and lets the press through to here, so this must not act on it). If the mouse
+		# took the focus away, any menu key brings it back.
+		if get_viewport().gui_get_focus_owner() == null and (event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up")):
+			(_menu.get_child(0) as Button).grab_focus()
 		return
 	if _mode == TRACKS:
 		if event.is_action_pressed("ui_left") or event.is_action_pressed("steer_left"):

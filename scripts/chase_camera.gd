@@ -32,6 +32,10 @@ func shake(amount: float) -> void:
 		_shake = maxf(_shake, amount)
 
 
+func _enter_tree() -> void:
+	mode = clampi(int(Settings.get_value("game/camera")), 0, MODES.size() - 1)
+
+
 func set_target(v: Vehicle) -> void:
 	target = v
 	# Scale the rig to the vehicle: a war rig needs the camera further back than a bike.

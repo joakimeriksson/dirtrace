@@ -140,7 +140,8 @@ func _process(delta: float) -> void:
 	_lap.text = "LAP %d/%d" % [lap, race.track.laps]
 	var best := race.best_lap(p)
 	_time.text = fmt_time(race.race_time) + ("\nBEST " + fmt_time(best) if best > 0.0 else "")
-	_speed.text = str(int(absf(p.speed) * 3.6))
+	_speed.text = str(Settings.speed_display(p.speed))
+	_unit.text = Settings.speed_unit()
 	_heat_flash += delta
 	_gauge.queue_redraw()
 	var order := race.standings()

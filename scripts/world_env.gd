@@ -57,11 +57,22 @@ static func build(parent: Node, look: Dictionary = {}) -> void:
 	sun.light_color = _color(look, "sun_color", Color(1.0, 0.86, 0.68))
 	sun.light_energy = float(look.get("sun_energy", 2.4))
 	sun.rotation_degrees = Vector3(-float(look.get("sun_elevation", 24.0)), float(look.get("sun_azimuth", -125.0)), 0.0)
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = 450.0
-	sun.directional_shadow_split_1 = 0.04
-	sun.directional_shadow_split_2 = 0.14
-	sun.directional_shadow_split_3 = 0.4
-	sun.shadow_blur = 1.2
+	apply_shadows(sun, Settings.get_value("video/shadows"))
 	parent.add_child(sun)
+
+
+## Sun shadows by the quality setting: 0 off, 1 low (two cascades to 200 m), 2 high (four
+## cascades to 450 m). Shadows are the second-biggest cost in a frame after the terrain.
+static func apply_shadows(sun: DirectionalLight3D, level: int) -> void:
+	sun.shadow_enabled = level > 0
+	sun.shadow_blur = 1.2
+	if level >= 2:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		sun.directional_shadow_max_distance = 450.0
+		sun.directional_shadow_split_1 = 0.04
+		sun.directional_shadow_split_2 = 0.14
+		sun.directional_shadow_split_3 = 0.4
+	else:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = 200.0
+		sun.directional_shadow_split_1 = 0.15

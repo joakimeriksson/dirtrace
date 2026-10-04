@@ -15,6 +15,11 @@ const DEFAULTS := {
 	"audio/engines": 0.8,
 	"video/fullscreen": false,
 	"video/quality": -1,        # -1 = leave the project's render scale alone
+	"video/shadows": 2,         # 0 off, 1 low (two cascades, 200 m), 2 high (four, 450 m)
+	"video/vsync": true,
+	"video/fps_counter": false,
+	"game/units": "kmh",        # "kmh" or "mph"
+	"game/camera": 0,           # starting camera: 0 chase, 1 far chase, 2 bumper
 	"game/rumble": true,
 	"game/camera_shake": true,
 	"game/show_controls": true,
@@ -22,6 +27,7 @@ const DEFAULTS := {
 const BUSES := {"audio/master": "Master", "audio/music": "Music", "audio/effects": "SFX", "audio/engines": "Engines"}
 
 var _values := {}
+var _default_scale := 0.67   ## the project's render scale, for quality "Auto"
 var _dirty := false
 
 
@@ -33,6 +39,7 @@ func _ready() -> void:
 	var limiter := AudioEffectHardLimiter.new()
 	limiter.ceiling_db = -1.0
 	AudioServer.add_bus_effect(0, limiter)
+	_default_scale = get_tree().root.scaling_3d_scale
 	_values = DEFAULTS.duplicate()
 	var file := ConfigFile.new()
 	if file.load(PATH) == OK:
@@ -133,5 +140,25 @@ func _apply(key: String) -> void:
 				DisplayServer.window_set_mode(want)
 		"video/quality":
 			var index: int = _values[key]
-			if index >= 0:
-				get_tree().root.scaling_3d_scale = QUALITY[clampi(index, 0, QUALITY.size() - 1)][1]
+			get_tree().root.scaling_3d_scale = QUALITY[clampi(index, 0, QUALITY.size() - 1)][1] if index >= 0 else _default_scale
+		"video/vsync":
+			if DisplayServer.get_name() != "headless":
+				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if _values[key] else DisplayServer.VSYNC_DISABLED)
+		"video/shadows":
+			var scene := get_tree().current_scene if is_inside_tree() else null
+			var sun := scene.find_child("Sun", true, false) as DirectionalLight3D if scene else null
+			if sun:
+				WorldEnv.apply_shadows(sun, _values[key])
+		"video/fps_counter":
+			var overlay := get_node_or_null("/root/PerfOverlay")
+			if overlay:
+				overlay.visible = _values[key]
+
+
+## Speed for the HUD in the chosen units, and their name.
+func speed_display(metres_per_second: float) -> int:
+	return int(absf(metres_per_second) * (2.237 if _values.get("game/units") == "mph" else 3.6))
+
+
+func speed_unit() -> String:
+	return "MPH" if _values.get("game/units") == "mph" else "KM/H"

@@ -17,12 +17,13 @@ func _ready() -> void:
 	_label.add_theme_constant_override("outline_size", 4)
 	_label.position = Vector2(16, 160)
 	add_child(_label)
-	visible = false
+	visible = Settings.get_value("video/fps_counter")
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F3:
-		visible = not visible
+		Settings.set_value("video/fps_counter", not visible)
+		Settings.save()
 
 
 func _process(delta: float) -> void:

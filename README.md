@@ -79,6 +79,7 @@ Files named `race_*` play during races and on the title screen.
 - `DR_AUTOPILOT=1 [DR_VEHICLE=bike] godot --path . res://tools/motion_audit.tscn`: camera judder and body shake numbers.
 - `DR_CRASH_LOG=1`: print why each crash happened.
 - `DR_ROUTE_LOG=1`: print each AI's route plan and when racers take or leave a branch.
+- `godot --headless --path . res://tools/settings_test.tscn`: drives the settings page like a keyboard and checks values change and save (restores yours afterwards).
 - `godot --headless --path . res://tools/air_test.tscn`: holding the throttle must not pitch the player's vehicle in the air.
 - `DR_SHOTS=<dir> godot --path . res://tools/model_view.tscn`: turntable renders of the models.
 - `DR_TRACK=<id> DR_SHOTS=<dir> godot --path . res://tools/festival_view.tscn`: six views of a track's festival.
