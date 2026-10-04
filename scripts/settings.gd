@@ -23,6 +23,7 @@ const DEFAULTS := {
 	"game/rumble": true,
 	"game/camera_shake": true,
 	"game/show_controls": true,
+	"game/minimap": true,
 }
 const BUSES := {"audio/master": "Master", "audio/music": "Music", "audio/effects": "SFX", "audio/engines": "Engines"}
 

@@ -38,6 +38,7 @@ static func _layout() -> Array:
 			["Camera", "game/camera", "choice", [["Chase", 0], ["Far chase", 1], ["Bumper", 2]]],
 			["Camera shake", "game/camera_shake", "toggle"],
 			["Controller rumble", "game/rumble", "toggle"],
+			["Minimap", "game/minimap", "toggle"],
 			["Controls hint on screen", "game/show_controls", "toggle"],
 		]],
 	]

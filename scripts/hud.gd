@@ -21,6 +21,7 @@ var _gauge: Control
 var _center: Label
 var _sub: Label
 var _order: VBoxContainer
+var _minimap: Minimap
 var _results: PanelContainer
 var _center_tween: Tween
 var _heat_flash := 0.0
@@ -58,6 +59,17 @@ func setup(p_race: Race) -> void:
 	_boost_hint = _label(root, 22, BONE, false)
 	pin(_boost_hint, Vector2(1, 1), Vector2(-560, -132), Vector2(300, 32))
 	_boost_hint.text = "BOOST"
+
+	_minimap = Minimap.new()
+	pin(_minimap, Vector2(1, 0), Vector2(-360, 200), Vector2(320, 320))
+	root.add_child(_minimap)
+	# Its size must be known before it lays out the track.
+	_minimap.size = Vector2(320, 320)
+	_minimap.setup(race)
+	_minimap.visible = Settings.get_value("game/minimap")
+	Settings.changed.connect(func(key: String):
+		if key == "game/minimap" and is_instance_valid(_minimap):
+			_minimap.visible = Settings.get_value("game/minimap"))
 
 	_order = VBoxContainer.new()
 	_order.position = Vector2(48, 230)
