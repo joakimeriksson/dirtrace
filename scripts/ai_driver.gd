@@ -37,25 +37,37 @@ func setup(p_race: Node, p_skill: float, p_lane: float) -> void:
 	_wobble = randf() * 100.0
 
 
-## The corner radius `j` samples along the way this driver is going: onto a branch it means
-## to take, or back onto the main loop past the end of the branch it's on.
-func _radius_ahead(track: Track, state: Dictionary, j: int) -> float:
+## If this driver is heading onto a branch it has chosen: the branch, and the sample on it that
+## lies `k` samples ahead of main sample `i`. Otherwise (-1, 0). It keeps heading for the branch
+## for a while after the fork, where the two roads still overlap and the track still counts it
+## as on the main loop; it used to turn back to the main line the moment it passed the fork.
+func _onto_branch(track: Track, i: int, k: int) -> Vector2i:
+	var n := track.main.size()
+	for b in track.branches.size():
+		if not _take[b]:
+			continue
+		# Samples past the fork; negative while still approaching it.
+		var past := posmod(i - track.branches[b].from + n / 2, n) - n / 2
+		if past + k >= 0 and past < Track.FORK_REACH and past > -n / 4:
+			return Vector2i(b, past + k)
+	return Vector2i(-1, 0)
+
+
+## The corner radius `k` samples ahead along the way this driver is going: onto a branch it
+## means to take, or back onto the main loop past the end of the branch it's on.
+func _radius_ahead(track: Track, state: Dictionary, k: int) -> float:
 	var on: int = state.get("branch", -1)
+	var i: int = state.index
 	if on >= 0:
 		var br := track.branches[on]
-		if j < br.size():
-			return br.radius[j]
-		return track.main.radius[track.main.at(br.to + j - br.size())]
-	var n := track.main.size()
-	var i: int = state.index
-	for b in track.branches.size():
-		var br := track.branches[b]
-		var to_fork := posmod(br.from - i, n)
-		if _take[b] and j - i >= to_fork and to_fork < n / 2:
-			var bj := j - i - to_fork
-			if bj < br.size():
-				return br.radius[bj]
-	return track.main.radius[track.main.at(j)]
+		if i + k < br.size():
+			return br.radius[i + k]
+		return track.main.radius[track.main.at(br.to + i + k - br.size())]
+	var onto := _onto_branch(track, i, k)
+	if onto.x >= 0:
+		var br := track.branches[onto.x]
+		return br.radius[br.at(onto.y)]
+	return track.main.radius[track.main.at(i + k)]
 
 
 func _physics_process(delta: float) -> void:
@@ -76,17 +88,30 @@ func _physics_process(delta: float) -> void:
 		for br in track.branches:
 			var liking: float = LIKES.get(br.kind, {}).get(vehicle.def.id, 0.5)
 			_take.append(randf() < lerpf(liking, takes_branch, 0.3))
+		if OS.has_environment("DR_ROUTE_LOG"):
+			print("  ROUTE %s (%s) lap %d plans %s" % [vehicle.racer_name, vehicle.def.id, lap + 1, _take])
 	var speed := maxf(vehicle.speed, 0.0)
 	var ahead := int((7.0 + speed * 0.45) / track.step)
 	var target_line := line
 	var ti := i + ahead
 	var on_branch: int = state.get("branch", -1)
-	if on_branch < 0:
-		for k in track.branches.size():
-			var to_fork := posmod(track.branches[k].from - i, track.main.size())
-			if _take[k] and to_fork < ahead:
-				target_line = track.branches[k]
-				ti = ahead - to_fork
+	if on_branch >= 0 and not _take[on_branch] and i < 25:
+		# Drifted onto the start of a branch it didn't choose (the roads overlap there, and
+		# whichever is nearer counts): head back to the main line.
+		target_line = track.main
+		ti = line.main_index[i] + ahead
+	elif on_branch < 0:
+		var onto := _onto_branch(track, i, ahead)
+		if onto.x >= 0:
+			var br := track.branches[onto.x]
+			var past := onto.y - ahead
+			# Past the fork and not on the branch's road (pushed wide, or in the air when the
+			# turn came): let it go and stay on the main line, rather than cut across country.
+			if past > 4 and vehicle.global_position.distance_to(br.points[br.nearest(vehicle.global_position, past, 12)]) > br.width[br.at(past)] * 0.5 + 6.0:
+				_take[onto.x] = false
+			else:
+				target_line = br
+				ti = onto.y
 	elif ti >= line.size():
 		target_line = track.main
 		ti = line.to + (ti - line.size())
@@ -108,7 +133,7 @@ func _physics_process(delta: float) -> void:
 	var allowed := INF
 	var reach := int((speed * 2.0 + 20.0) / track.step)
 	for k in range(0, reach, 2):
-		var r := _radius_ahead(track, state, i + k)
+		var r := _radius_ahead(track, state, k)
 		var corner := sqrt(grip * g * r)
 		allowed = minf(allowed, sqrt(corner * corner + 2.0 * 9.0 * k * track.step))
 	var top: float = vehicle.def.top_speed * (0.86 + 0.14 * skill)

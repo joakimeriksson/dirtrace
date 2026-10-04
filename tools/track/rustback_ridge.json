@@ -171,8 +171,8 @@
   {
    "name": "The Cut",
    "kind": "ledge",
-   "from": 14.45,
-   "to": 16.25,
+   "from": 14.05,
+   "to": 16.5,
    "surface": "rock",
    "points": [
     [

@@ -19,7 +19,7 @@ DR_VEHICLE=bike godot --path . res://scenes/race.tscn
 | Steer | A / D, arrows | left stick |
 | Boost (overheats!) | Shift / N | ✕ / A |
 | Handbrake | Space | □ / X |
-| Lean / air pitch | I / K (or throttle/brake in the air) | left stick up/down |
+| Pitch in the air | I / K | right stick up/down |
 | Reset to track | R | △ / Y |
 | Look back / camera | C / V | L1 / Select |
 | Pause | Esc | Start |

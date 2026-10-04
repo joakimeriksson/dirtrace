@@ -426,6 +426,7 @@ def main():
 
     branch_specs = spec.get("branches") or ([spec["branch"]] if "branch" in spec else [])
     branches = []
+    junctions = []   # (branch, fork/merge, turn radius, degrees turned), for the log
     for br in branch_specs:
         a, b = main_line.index(br["from"]), main_line.index(br["to"])
         n = main_line.n
@@ -433,12 +434,64 @@ def main():
         def ctrl(i):
             i %= n
             return [main_line.p[i, 0], main_line.p[i, 2], main_line.surf_y[i], main_line.w[i]]
-        # Leaves and rejoins along the main line's own direction: two main-line points at each end.
-        pts = [ctrl(a - 30), ctrl(a)] + [list(q) for q in br["points"]] + [ctrl(b), ctrl(b + 30)]
+        def junction(i, sign, q):
+            """Control points for the turn between the main line at sample i and the branch's
+            first (sign +1) or last (sign -1) own point q: an arc that starts along the main
+            line's direction and bends, at the largest radius that fits, until q is dead ahead.
+            A spline alone would leave the main line with a kink (up to 75 degrees in the
+            first version of these tracks, which threw bikes off at every fork)."""
+            i %= n
+            f = np.array([main_line.p[i, 0], main_line.p[i, 2]])
+            t = main_line.t[i]
+            h = sign * np.array([t[0], t[2]]) / math.hypot(t[0], t[2])
+            target = np.array(q[:2], dtype=np.float64)
+            rel = target - f
+            dist = float(np.linalg.norm(rel))
+            side = 1.0 if h[0] * rel[1] - h[1] * rel[0] >= 0 else -1.0
+            nrm = side * np.array([-h[1], h[0]])
+            radius = float(br.get("turn_radius", np.clip(dist * 0.6, 40.0, 110.0)))
+            while radius > 20.0 and np.linalg.norm(target - (f + nrm * radius)) < radius * 1.2:
+                radius *= 0.85
+
+            def on_arc(phi):
+                return f + nrm * radius * (1.0 - math.cos(phi)) + h * radius * math.sin(phi)
+            phi = 0.0
+            while phi < math.radians(170.0):
+                phi += 0.01
+                heading = h * math.cos(phi) + nrm * math.sin(phi)
+                to = target - on_arc(phi)
+                if (heading[0] * to[1] - heading[1] * to[0]) * side <= 0 and heading @ to > 0:
+                    break
+            arc = radius * phi
+            if arc < 12.0:
+                # Nearly straight on: one point ahead is enough to set the direction.
+                spots = [(f + h * min(20.0, dist * 0.3), min(20.0, dist * 0.3))]
+            else:
+                count = max(1, int(round(arc / 15.0)))
+                spots = [(on_arc(phi * c / count), arc * c / count) for c in range(1, count + 1)]
+            total = arc + float(np.linalg.norm(target - on_arc(phi)))
+            y0, w0 = main_line.surf_y[i], main_line.w[i]
+            out = [[p[0], p[1], y0 + (q[2] - y0) * d / total, w0 + (q[3] - w0) * d / total] for p, d in spots]
+            junctions.append((br.get("name", "?"), "fork" if sign > 0 else "merge", radius, math.degrees(phi)))
+            return out if sign > 0 else out[::-1]
+        LEAD = 30
+        own = [list(q) for q in br["points"]]
+        pts = [ctrl(a - LEAD), ctrl(a)] + junction(a, 1, own[0]) + own + junction(b, -1, own[-1]) + [ctrl(b), ctrl(b + LEAD)]
         dense, bpar = catmull_rom(np.array(pts, dtype=np.float64), False)
         bs, bpar, blen = resample(dense, bpar, STEP, False)
         keep = (bpar >= 1.0) & (bpar <= len(pts) - 2.0)   # only the part between the junctions
         line = Line(bs[keep], bpar[keep], False)
+        # Where the branch still shares the road with the main line it must also share its
+        # height: it only starts to climb or fall away once the two have parted. Otherwise the
+        # shared surface is an average of two different slopes, a ramp that throws everyone
+        # into the air right at the fork.
+        j = np.arange(line.n)
+        from_fork = 1.0 - smoothstep(20.0, 100.0, j * STEP)
+        from_merge = 1.0 - smoothstep(20.0, 100.0, (line.n - 1 - j) * STEP)
+        y = line.p[:, 1]
+        y = y + (main_line.surf_y[(a + j) % n] - y) * from_fork
+        y = y + (main_line.surf_y[(b - (line.n - 1 - j)) % n] - y) * from_merge
+        line.p[:, 1] = y
         surface = br.get("surface")
         if surface == "rock":
             line.rock[:] = 1.0
@@ -463,7 +516,9 @@ def main():
         line.main_index = (a + np.linspace(0, span, line.n)).astype(np.int64) % n
         line.spec = br
         branches.append(line)
-        print(f"branch '{br.get('name', '?')}': {line.n} m (main takes {span} m), main {a} -> {b}")
+        rad = np.clip(1.0 / np.maximum(np.abs(line.curv), 1e-4), 8.0, 2000.0)
+        turns = ", ".join(f"{kind} turns {deg:.0f} deg at radius {r:.0f} m" for (nm, kind, r, deg) in junctions[-2:])
+        print(f"branch '{br.get('name', '?')}': {line.n} m (main takes {span} m), tightest corner {rad.min():.0f} m; {turns}")
 
     lines = [main_line] + branches
 

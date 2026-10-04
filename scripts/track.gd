@@ -54,6 +54,10 @@ class Line:
 		return best
 
 
+## How many main-loop samples past a fork a vehicle can still be picked up as being on the
+## branch. A driver heading for a branch keeps aiming at it for this long.
+const FORK_REACH := 80
+
 var id := ""
 var name := ""
 var blurb := ""
@@ -137,12 +141,14 @@ func locate(p: Vector3, state: Dictionary) -> Dictionary:
 	for k in branches.size():
 		var br := branches[k]
 		var past := posmod(mi - br.from, n)
-		if past < 60 or past > n - 10:
+		if past < FORK_REACH or past > n - 10:
 			var bi := br.nearest(p, -1, 0)
-			if bi < br.size() / 3:
+			if bi < br.size() / 2:
 				var d_branch := br.points[bi].distance_to(p)
 				var d_main := main.points[mi].distance_to(p)
-				if d_branch + 3.0 < d_main and d_branch < br.width[bi] * 0.5 + 2.0:
+				# Onto the branch once it's clearly the nearer road; it takes more than that to
+				# be put back on the main line (above), so a vehicle between the two doesn't flicker.
+				if d_branch + 1.5 < d_main and d_branch < br.width[bi] * 0.5 + 2.0:
 					return {"branch": k, "index": bi, "main": br.main_index[bi]}
 	return {"branch": -1, "index": mi, "main": mi}
 

@@ -36,6 +36,7 @@ var _best_lap := {}
 var _last_good := {}  ## vehicle -> last state on the ground, for respawns
 var _respawns := {}   ## vehicle -> [time, main index] of the last respawn
 var _countdown := 4.0
+var _route_log := OS.has_environment("DR_ROUTE_LOG")   ## print when racers take or leave a branch
 var _after_finish := 0.0
 
 
@@ -202,6 +203,9 @@ func _physics_process(delta: float) -> void:
 		var prev: Dictionary = _state[v]
 		var st := track.locate(v.global_position, prev)
 		_state[v] = st
+		if _route_log and int(st.get("branch", -1)) != int(prev.get("branch", -1)):
+			var b: int = st.get("branch", -1)
+			print("  ROUTE t=%.0f %s (%s) %s at main %d" % [race_time, v.racer_name, v.def.id, "onto " + track.branches[b].name if b >= 0 else "back on the main line", st.main])
 		v.frame_hint = st.main
 		if v.grounded and not v.is_wrecked and absf(track.lateral(v.global_position, st)) < track.line_of(st).width[st.index] * 0.5 + 3.0:
 			_last_good[v] = st

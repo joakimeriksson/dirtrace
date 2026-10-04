@@ -524,10 +524,9 @@ func _update_engine(throttle: float, drive: float, delta: float) -> void:
 
 func _air_control(delta: float, b: Basis, steer: float) -> void:
 	var k: float = def.air_control
+	# Pitch only from the lean input (right stick or I/K). Throttle must not pitch the vehicle:
+	# everyone holds the gas over a jump, and that used to put the player on their nose.
 	var lean := lean_in
-	if lean == 0.0:
-		# Keyboard players get pitch on throttle/brake while airborne.
-		lean = (throttle_in - brake_in) * 0.6 if is_player else 0.0
 	angular_velocity += (b.x * -lean * 2.2 + b.y * -steer * 0.7) * k * delta
 	if absf(lean) < 0.1:
 		# Hands off: the nose drifts toward the direction of flight, so a jump lands on the

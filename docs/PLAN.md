@@ -135,3 +135,19 @@ where feel matters.
 1. Music: round 2 has four grunge × drum'n'bass takes at 170–176 bpm (`race_dnb*`). Which take stays?
 2. Which session should get the gamesynth requests?
 3. Is the order of the next phase right, or should looks come before AI and race quality?
+
+## Update 2026-10-04: analysis, air control and route fixes
+
+Fixed and verified (`tools/air_test.tscn`, full AI races on all three tracks):
+- **Player air control.** Holding the throttle over a jump pitched the player's vehicle onto its nose (AI cars were unaffected). Pitch now comes only from the lean input, which moved from the steering stick to the right stick.
+- **AI route-taking.** The AI turned back to the main line the moment it passed a fork, so it spent 1–11% of a race on the alternative routes. It now spends 3–32%, following each class's tastes.
+- **Forks and merges.** Branches left the main road with a heading kink of 27–75° and, where a climbing branch overlapped the main road, an accidental ramp. They are now arcs tangent to the main road (19–69° turns at 44–110 m radius) that share the main road's height until the two part.
+- Wrecks per full race: 1, 4 and 1 (Rustback, Thunderhead, Sludge), from 6, 5 and 6.
+
+Still open from the analysis, in suggested order:
+1. Class balance and rubber-banding: bikes still win two of three tracks.
+2. Track readability: road edges, signs at forks, a minimap.
+3. Frame rate: 45–64 fps uncapped; terrain (4.5 ms) and sun shadows (3 ms) are the biggest costs.
+4. Bikes still wreck at the Thunderhead canyon entrance (main samples 640–680).
+5. Takedowns, rival personalities, saved best laps.
+6. Look: Sludge Basin landmarks and water, exhaust flame, start-line camp, brighter canyon floor.
