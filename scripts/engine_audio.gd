@@ -12,7 +12,6 @@ extends Node3D
 @export var master_db := -9.0
 @export var tyre_db := -12.0
 
-const TYRE_TWEAKS := {"gravel/crunch": 0.2, "gravel/stones": 0.0, "gravel/hz": 1200.0, "slide/level": 0.45}
 ## How wet each surface is: in water and mud the dry tyre sound fades out for wet_tyres.toml.
 const WETNESS := {Vehicle.Surface.WATER: 1.0, Vehicle.Surface.MUD: 0.55}
 
@@ -61,10 +60,6 @@ func _ready() -> void:
 		tyre.preset = "Knobbly"
 		_tyres = _player(tyre, tyre_db, &"Tyres")
 		_tyres_pb = _tyres.get_stream_playback()
-		# The preset's gravel layers (sharp ~4 kHz stone ticks and crunch) read as rain or a
-		# crackling fire over a whole race; keep a little texture, much darker and quieter.
-		for key in TYRE_TWEAKS:
-			_tyres_pb.set_param(key, TYRE_TWEAKS[key])
 	var wet = ClassDB.class_call_static("SoundGenerator", "from_file", "res://audio/models/wet_tyres.toml")
 	if wet and wet.get_error() == "":
 		_wet = _player(wet, tyre_db + 2.0, &"Tyres")

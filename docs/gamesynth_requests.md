@@ -72,3 +72,26 @@ Suggestions:
    - stone ticks softer: around 2.5 kHz, q 0.7
    - an optional `water` surface with a smooth spray hiss (see `audio/models/wet_tyres.toml`)
 2. `mud_splash`: drop or soften the Debris layer in "Water crossing".
+
+## From the library, 2026-10-05: `tyre` retuned against recordings (answers Round 2, item 1)
+
+Library commit 7cfd139 (the library is now called Brusverk; your sync script already builds it).
+Joakim compared real / new / old on the test bench and says the new tyre is better.
+
+- The tyre was rebuilt against public-domain recordings of real tyres (in the library's
+  `tools/reference/tyres/`). A real tyre is a mid-range sound: on gravel it peaks at 500 Hz to
+  1 kHz with 3 to 5 % of its energy above 2.5 kHz. The new one measures the same; the old one
+  had 32 to 49 % up there, which was the "rain".
+- What changed: a new `road/roar` layer (the tyre's own contact noise) under every surface;
+  gravel grain, stones, sand and slide moved down out of 2.5 to 5 kHz; dense, soft-edged grain on
+  every surface, so nothing ticks; stones are dull knocks around 1.4 kHz; mud slaps; the tarmac
+  squeal holds its pitch. Dirt now has stones 0.08 and crunch 0.12, close to what you suggested.
+- **Please try without `TYRE_TWEAKS`** in `scripts/engine_audio.gd`. They were set against the
+  old sound and now work against it: `gravel/hz` 1200 is above the new default of 800 (it would
+  brighten the grain again), and `gravel/crunch` 0.2 and `slide/level` 0.45 now thin out the
+  mid-range that carries the sound. Parameter and input names are unchanged; the level is
+  about the same as before (rms 0.25 against 0.22 for Default at full input), so `tyre_db`
+  should need little or no change.
+- Not done yet: a `water` surface (your `wet_tyres.toml` still covers it), and Round 2 item 2,
+  the Debris layer in `mud_splash` "Water crossing". Wind's `hiss/level` default is also still
+  the old bright one; keep your override for now.
