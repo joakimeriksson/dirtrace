@@ -15,7 +15,8 @@ extends Node3D
 
 ## Doppler. Godot's own tracking never picked up the vehicles' motion (tools/doppler_test
 ## measured no shift at all), and the camera's would make every engine chirp at each cut, so the
-## pitch comes from the vehicle's and the camera's velocities instead.
+## pitch comes from the vehicle's and the camera's velocities instead. Brusverk resamples
+## continuous generators by pitch_scale (since its Round 4), shifting the whole sound.
 const SPEED_OF_SOUND := 343.0
 const DOPPLER_SCALE := 1.5     ## a little more than real, so a rival 10 m/s faster is heard going by
 const DOPPLER_LIMIT := 4.0     ## semitones either way
@@ -50,6 +51,7 @@ var _surface := 0.0
 var _weight := 0.5
 var _was_wet := false
 var _doppler := 1.0
+var _no_doppler := OS.has_environment("DR_NO_DOPPLER")   ## for A/B recordings
 var _doppler_range := Vector2(1.0, 1.0)   ## lowest and highest pitch, for DR_DOPPLER_LOG
 @onready var vehicle: Vehicle = get_parent()
 
@@ -127,7 +129,7 @@ static func doppler_pitch(src_pos: Vector3, src_vel: Vector3, lis_pos: Vector3, 
 
 func _update_doppler(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
-	if cam == null:
+	if cam == null or _no_doppler:
 		return
 	var lis_vel := (cam as ChaseCamera).velocity if cam is ChaseCamera else Vector3.ZERO
 	var want := doppler_pitch(vehicle.global_position, vehicle.linear_velocity, cam.global_position, lis_vel)

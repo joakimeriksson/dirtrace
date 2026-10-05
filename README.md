@@ -90,6 +90,7 @@ Files named `race_*` play during races and on the title screen.
 - `DR_NO_MUSIC=1`: no music.
 - `DR_GARAGE=1`: open straight into the garage.
 - `DR_DIFFICULTY=easy|normal|hard`: override the difficulty setting.
+- `DR_DOPPLER_LOG=1`: print each vehicle's lowest and highest Doppler shift at exit; `DR_NO_DOPPLER=1` turns Doppler off (A/B recordings).
 - `DR_PLAYER_SKILL=<0..1>`: with `DR_AUTOPILOT`, how fast the autopilot drives (a stand-in for a human; prints where it finished).
 - `godot --headless --path . res://tools/drive_test.tscn`: physics on flat ground.
 - `DR_SHOTS=<dir> godot --path . res://tools/still_test.tscn` then `python3 tools/still_diff.py <dir>`: what moves when nothing should (creeping vehicles, swimming terrain).

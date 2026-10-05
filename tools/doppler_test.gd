@@ -7,7 +7,8 @@ extends Node3D
 ##   follow  camera follows 10 m behind the engine at SPEED, like the chase cam on your own car
 ## DR_GODOT_DOPPLER=1 uses Godot's own Doppler tracking instead (player and camera), for comparison.
 ## DR_FIXED_PITCH=<ratio> holds pitch_scale there throughout: compare its still phase with a 1.0
-## run to see whether the sound engine follows pitch_scale at all.
+## run to see whether the sound engine follows pitch_scale at all. DR_WOBBLE=<amount> swings it
+## around 1 all the time instead, as in a race. DR_GEN=tyre tests the tyre generator.
 ##   godot --path . res://tools/doppler_test.tscn   ->  <DR_SHOTS>/doppler_<phase>.wav
 ## tools/doppler_measure.py reads them and prints the pitch shifts.
 
@@ -36,8 +37,10 @@ func _ready() -> void:
 		_cam.doppler_tracking = Camera3D.DOPPLER_TRACKING_PHYSICS_STEP
 	_src = Node3D.new()
 	add_child(_src)
-	var gen = ClassDB.class_call_static("SoundGenerator", "create", "piston")
-	gen.preset = "Blown V8"
+	# DR_GEN=tyre tests the tyre generator instead of the engine.
+	var tyre := OS.get_environment("DR_GEN") == "tyre"
+	var gen = ClassDB.class_call_static("SoundGenerator", "create", "tyre" if tyre else "piston")
+	gen.preset = "Knobbly" if tyre else "Blown V8"
 	var p := AudioStreamPlayer3D.new()
 	p.stream = gen
 	p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
@@ -49,7 +52,8 @@ func _ready() -> void:
 	_player = p
 	p.play()
 	_pb = p.get_stream_playback()
-	_pb.set_param("engine/external_rpm", 1.0)
+	if not tyre:
+		_pb.set_param("engine/external_rpm", 1.0)
 	_rec = AudioEffectRecord.new()
 	AudioServer.add_bus_effect(0, _rec)
 	var amp := AudioEffectAmplify.new()
@@ -73,7 +77,10 @@ func _next() -> void:
 func _physics_process(delta: float) -> void:
 	if _phase >= PHASES.size():
 		return
-	_pb.set_inputs({"rpm": 0.45, "throttle": 0.6, "load": 0.5})
+	if OS.get_environment("DR_GEN") == "tyre":
+		_pb.set_inputs({"speed": 0.7, "slip": 0.2, "load": 0.5, "surface": 0.25})
+	else:
+		_pb.set_inputs({"rpm": 0.45, "throttle": 0.6, "load": 0.5})
 	_t += delta
 	var name: String = PHASES[_phase][0]
 	var run := _t - SETTLE
@@ -93,7 +100,10 @@ func _physics_process(delta: float) -> void:
 			_src.global_position = p + Vector3(0, 0, -10)
 			src_vel = Vector3(0, 0, -SPEED)
 			cam_vel = src_vel
-	if OS.has_environment("DR_FIXED_PITCH"):
+	if OS.has_environment("DR_WOBBLE"):
+		# A ratio that never sits still, like a vehicle's in a race: +-DR_WOBBLE around 1.
+		_player.pitch_scale = 1.0 + float(OS.get_environment("DR_WOBBLE")) * sin(TAU * 0.7 * Time.get_ticks_msec() / 1000.0)
+	elif OS.has_environment("DR_FIXED_PITCH"):
 		_player.pitch_scale = float(OS.get_environment("DR_FIXED_PITCH"))
 	elif not _godot:
 		_player.pitch_scale = EngineAudio.doppler_pitch(_src.global_position, src_vel, _cam.global_position, cam_vel)

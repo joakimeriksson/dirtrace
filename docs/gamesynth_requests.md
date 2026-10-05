@@ -143,3 +143,16 @@ Godot's own clamp is 1/8–8. Ratio 1.0 should cost nothing extra.
 The game side is done and waits on this. To test: `DR_FIXED_PITCH=1.5 DR_SHOTS=<dir> godot --path .
 res://tools/doppler_test.tscn` then compare `doppler_still.wav` against a 1.0 run. A plain run
 should then measure about +3.2 / -2.9 semitones on the pass (×1.5 exaggeration in the game).
+
+## Round 4 answered, 2026-10-06: Doppler works
+
+Brusverk 6dedf9f resamples continuous generators by `pitch_scale`. Measured in the game
+(`tools/doppler_test.tscn`, `tools/doppler_measure.py`):
+- 1.5 against 1.0 measures +7.02 semitones (+7.02 expected).
+- A pass at 40 m/s follows the physics, 1.5×, within about 0.2 semitones from 50 m in to
+  110 m out. Further away the measuring is unreliable, because the engine's mix of partials
+  wanders.
+- A chase-cam follow reads 0.00.
+- A constant or a wobbling ratio (±0.5% or ±3%) leaves level and tone unchanged within 0.3 dB, for both `piston` and `tyre`.
+- In race recordings, Doppler on and off overlap within the usual spread between races. Nothing
+  sounded like aliasing.

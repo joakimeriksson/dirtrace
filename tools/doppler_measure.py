@@ -4,7 +4,12 @@ the still reference: the log-frequency spectrum of each stretch is slid against 
 and the best-matching shift wins, so it follows the whole engine spectrum, not one peak.
 
     python3 tools/doppler_measure.py <dir>
+
+The pass is shown as a trace of half-second windows next to what the physics says (with the
+game's 1.5x). The engine's balance of partials wanders over seconds, so now and then a window
+matches the wrong partial and reads several semitones off; judge by the trace, not one window.
 """
+import math
 import sys
 import wave
 
@@ -48,7 +53,13 @@ ref_x, rate = load(f"{d}/doppler_still.wav")
 ref = logspec(ref_x, rate)
 x, _ = load(f"{d}/doppler_pass.wav")
 sec = rate
-print(f"pass, approaching   {shift(ref, logspec(x[:int(1.5 * sec)], rate)):+.2f} st")
-print(f"pass, going away    {shift(ref, logspec(x[-int(1.5 * sec):], rate)):+.2f} st")
+C, V, SCALE = 343.0, 40.0, 1.5   # as in doppler_test.gd and EngineAudio
+print("pass: where the engine is, measured and expected semitones")
+for t in np.arange(0.0, len(x) / sec - 0.49, 0.5):
+    along = -120.0 + V * (t + 0.25)
+    toward = -along / math.hypot(along, 15.0)
+    want = SCALE * 12.0 * math.log2(C / (C - V * toward))
+    got = shift(ref, logspec(x[int(t * sec):int((t + 0.5) * sec)], rate, n=4096), reach=600)
+    print(f"  x {along:+5.0f} m   {got:+.2f}   {want:+.2f}")
 x, _ = load(f"{d}/doppler_follow.wav")
 print(f"follow (chase cam)  {shift(ref, logspec(x[int(0.3 * sec):], rate)):+.2f} st")
