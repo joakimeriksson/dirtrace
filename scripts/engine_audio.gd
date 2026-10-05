@@ -1,8 +1,9 @@
 class_name EngineAudio
 extends Node3D
 
-## Engine and tyre sound for one vehicle, from gamesynth. Godot's 3D player adds distance and
-## Doppler, so rivals roar past. Silent without the extension.
+## Engine and tyre sound for one vehicle, from Brusverk. Godot's 3D player adds distance; the
+## Doppler shift is worked out here (see doppler_pitch), so rivals roar past. Silent without
+## the extension.
 ##
 ## Engine: gamesynth's `piston` (or `combustion`) generator with the class's preset, fed the vehicle's geared RPM
 ## directly (`engine/external_rpm`), so the revs climb through each gear, drop on the shift and
@@ -11,6 +12,13 @@ extends Node3D
 
 @export var master_db := -9.0
 @export var tyre_db := -12.0
+
+## Doppler. Godot's own tracking never picked up the vehicles' motion (tools/doppler_test
+## measured no shift at all), and the camera's would make every engine chirp at each cut, so the
+## pitch comes from the vehicle's and the camera's velocities instead.
+const SPEED_OF_SOUND := 343.0
+const DOPPLER_SCALE := 1.5     ## a little more than real, so a rival 10 m/s faster is heard going by
+const DOPPLER_LIMIT := 4.0     ## semitones either way
 
 ## How wet each surface is: in water and mud the dry tyre sound fades out for wet_tyres.toml.
 const WETNESS := {Vehicle.Surface.WATER: 1.0, Vehicle.Surface.MUD: 0.55}
@@ -41,6 +49,8 @@ var _boost_env := 0.0
 var _surface := 0.0
 var _weight := 0.5
 var _was_wet := false
+var _doppler := 1.0
+var _doppler_range := Vector2(1.0, 1.0)   ## lowest and highest pitch, for DR_DOPPLER_LOG
 @onready var vehicle: Vehicle = get_parent()
 
 
@@ -81,7 +91,6 @@ func _player(stream: AudioStream, db: float, bus := &"Engines") -> AudioStreamPl
 	p.unit_size = 10.0 if not vehicle.is_player else 18.0
 	p.max_db = 3.0
 	p.max_distance = 450.0
-	p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
 	p.volume_db = db
 	add_child(p)
 	p.play()
@@ -103,7 +112,34 @@ func _set_running(on: bool) -> void:
 		_engine_pb = null
 
 
+## Pitch ratio heard by a listener for a source: (c + listener speed toward the source) over
+## (c - source speed toward the listener), exaggerated by DOPPLER_SCALE and limited.
+static func doppler_pitch(src_pos: Vector3, src_vel: Vector3, lis_pos: Vector3, lis_vel: Vector3) -> float:
+	var to_lis := lis_pos - src_pos
+	var d := to_lis.length()
+	if d < 0.5:
+		return 1.0
+	var dir := to_lis / d
+	var ratio := (SPEED_OF_SOUND - lis_vel.dot(dir)) / (SPEED_OF_SOUND - src_vel.dot(dir))
+	var semis := clampf(12.0 * log(ratio) / log(2.0) * DOPPLER_SCALE, -DOPPLER_LIMIT, DOPPLER_LIMIT)
+	return pow(2.0, semis / 12.0)
+
+
+func _update_doppler(delta: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var lis_vel := (cam as ChaseCamera).velocity if cam is ChaseCamera else Vector3.ZERO
+	var want := doppler_pitch(vehicle.global_position, vehicle.linear_velocity, cam.global_position, lis_vel)
+	_doppler = lerpf(_doppler, want, 1.0 - exp(-12.0 * delta))
+	for p in [_engine, _tyres, _wet]:
+		if p:
+			p.pitch_scale = _doppler
+	_doppler_range = Vector2(minf(_doppler_range.x, _doppler), maxf(_doppler_range.y, _doppler))
+
+
 func _process(delta: float) -> void:
+	_update_doppler(delta)
 	var v := vehicle
 	_boost_env = lerpf(_boost_env, 1.0 if v.boosting else 0.0, minf(delta * 6.0, 1.0))
 	if _engine_pb:
@@ -151,6 +187,8 @@ func _process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	if OS.has_environment("DR_DOPPLER_LOG"):
+		print("DOPPLER %s %s: %+.2f .. %+.2f semitones" % [vehicle.racer_name, "(you)" if vehicle.is_player else "", 12.0 * log(_doppler_range.x) / log(2.0), 12.0 * log(_doppler_range.y) / log(2.0)])
 	# Stop continuous streams before the extension unloads (see gamesynth README).
 	for p in [_engine, _tyres, _wet]:
 		if p:

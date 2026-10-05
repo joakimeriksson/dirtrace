@@ -120,3 +120,26 @@ Requests:
 2. `wind` "Blizzard": we use it with `hiss/level` 0 and `whistle/level` at most 0.25, as with
    the other wind presets. Without the hiss it's thin for a snowstorm. Could it get a fuller,
    low howl and buffeting that don't rely on high noise?
+
+## Round 4, 2026-10-05: Doppler for continuous generators
+
+Rivals passing should go "neeeow". The game now works out a Doppler pitch ratio for every
+vehicle from its velocity and the camera's, and sets it as `pitch_scale` on the vehicle's
+engine, tyre and wet-tyre players. Godot's own Doppler tracking measured no shift, and the
+camera's tracking chirped at every cut. `pitch_scale` reaches the playback as `rate_scale`.
+`SoundGeneratorPlayback::mix_rawptr` passes it to `set_pitch_ratio`, but continuous
+generators ignore it ("no single pitch"). So nothing shifts.
+
+Measured with `tools/doppler_test.tscn` and `tools/doppler_measure.py`: the `piston` "Blown V8"
+at fixed rpm, recorded at `pitch_scale` 1.0 and 1.5, gives identical output (same rms to four
+decimals, same peaks, a 0.00 semitone shift; 1.5 should give +7.02).
+
+Request: let continuous generators (`piston`, `tyre`, and model files like `wet_tyres.toml`)
+honour `rate_scale` as a Doppler shift. That means every frequency moves together,
+resonances and noise colour included. The simplest true version is resampling the output by the ratio. Typical
+values: 0.85–1.2, changing smoothly frame to frame (the game smooths it over about 80 ms).
+Godot's own clamp is 1/8–8. Ratio 1.0 should cost nothing extra.
+
+The game side is done and waits on this. To test: `DR_FIXED_PITCH=1.5 DR_SHOTS=<dir> godot --path .
+res://tools/doppler_test.tscn` then compare `doppler_still.wav` against a 1.0 run. A plain run
+should then measure about +3.2 / -2.9 semitones on the pass (×1.5 exaggeration in the game).

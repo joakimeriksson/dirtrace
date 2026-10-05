@@ -25,6 +25,10 @@ var _heading := Vector3.FORWARD
 var _pos := Vector3.ZERO
 var _focus := Vector3.ZERO
 var _size := 1.0
+## How fast the camera is moving: the listener's velocity for the engines' Doppler. A cut
+## (respawn, demo hop, camera mode change) moves the camera in one step; that jump isn't motion.
+var velocity := Vector3.ZERO
+var _last := Vector3.ZERO
 
 
 func shake(amount: float) -> void:
@@ -94,6 +98,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(target):
 		return
+	_place(delta)
+	# The camera follows its target, so it can't really be moving much faster or slower than
+	# it: anything further off is a jump, and the target's own velocity stands in for it.
+	var moved := (global_position - _last) / delta
+	_last = global_position
+	velocity = moved if moved.distance_to(target.linear_velocity) < 25.0 else target.linear_velocity
+
+
+func _place(delta: float) -> void:
 	var t := target.global_transform
 	var body_fwd := _flat(-t.basis.z)
 	var vel := target.linear_velocity
