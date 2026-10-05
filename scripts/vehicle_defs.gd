@@ -67,6 +67,9 @@ const RIG := {
 	"drive_force": 19500.0,
 	"brake_force": 24000.0,
 	"grip": 1.05,
+	## Snow chains: it keeps going on ice; heavy, so it sinks in powder.
+	"surface_grip": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.1, 1.0, 1.25],
+	"surface_drag": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.25, 1.0],
 	"lateral_stiffness": 7.0,
 	"steer_max": 0.5,
 	"steer_fast": 0.12,
@@ -103,6 +106,9 @@ const BIKE := {
 	"drive_force": 3400.0,
 	"brake_force": 3000.0,
 	"grip": 1.5,
+	## Two narrow tyres: ice is treacherous, powder bogs it down.
+	"surface_grip": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.9, 0.8],
+	"surface_drag": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.3, 1.0],
 	"lateral_stiffness": 8.0,
 	"steer_max": 0.38,
 	"steer_fast": 0.06,
@@ -162,8 +168,9 @@ const ATV := {
 	"engine": ["piston", "V-twin", {}, 4.3],
 	"gears": 5,
 	"paint": Color(0.85, 0.62, 0.12),
-	## Grip and rolling drag per surface (dirt, gravel, sand, mud, rock, water), times the usual.
-	"surface_grip": [1.0, 1.0, 1.05, 0.95, 1.0, 1.0],
+	## Grip and rolling drag per surface (dirt, gravel, sand, mud, rock, water, snow, powder,
+	## ice), times the usual; surfaces left off the end are 1.0.
+	"surface_grip": [1.0, 1.0, 1.05, 0.95, 1.0, 1.0, 1.05, 1.1, 0.95],
 }
 
 const RALLY := {
@@ -198,8 +205,9 @@ const RALLY := {
 	"engine": ["piston", "Boxer rumble", {}, 2.2],
 	"gears": 6,
 	"paint": Color(0.88, 0.85, 0.78),
-	"surface_grip": [1.08, 1.1, 0.85, 0.72, 1.08, 0.75],
-	"surface_drag": [1.0, 1.0, 1.4, 1.5, 1.0, 1.3],
+	## Studded rally tyres bite on snow and ice; low, so it ploughs in powder.
+	"surface_grip": [1.08, 1.1, 0.85, 0.72, 1.08, 0.75, 1.12, 0.85, 1.3],
+	"surface_drag": [1.0, 1.0, 1.4, 1.5, 1.0, 1.3, 1.0, 1.4, 1.0],
 }
 
 const PLUGGER := {
@@ -234,8 +242,8 @@ const PLUGGER := {
 	"engine": ["piston", "Muscle V8", {}, 1.5],
 	"gears": 4,
 	"paint": Color(0.3, 0.42, 0.22),
-	"surface_grip": [1.0, 1.0, 1.2, 1.45, 0.95, 1.4],
-	"surface_drag": [1.0, 1.0, 0.5, 0.3, 1.0, 0.4],
+	"surface_grip": [1.0, 1.0, 1.2, 1.45, 0.95, 1.4, 1.05, 1.35, 0.95],
+	"surface_drag": [1.0, 1.0, 0.5, 0.3, 1.0, 0.4, 1.0, 0.35, 1.0],
 }
 
 const ALL := [BUGGY, RALLY, ATV, BIKE, PLUGGER, RIG]

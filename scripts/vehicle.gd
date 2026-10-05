@@ -15,11 +15,13 @@ signal landed(impact: float)
 signal hit(strength: float)
 signal overheat_warning
 
-enum Surface { DIRT, GRAVEL, SAND, MUD, ROCK, WATER }
-const SURFACE_NAMES := ["dirt", "gravel", "sand", "mud", "rock", "water"]
-const SURFACE_GRIP := [1.0, 0.86, 0.78, 0.66, 1.08, 0.6]
+## SNOW is packed and rutted (the racing line on a snow track), POWDER is the deep stuff off
+## it, ICE is frozen water: almost no grip, no drag.
+enum Surface { DIRT, GRAVEL, SAND, MUD, ROCK, WATER, SNOW, POWDER, ICE }
+const SURFACE_NAMES := ["dirt", "gravel", "sand", "mud", "rock", "water", "snow", "powder", "ice"]
+const SURFACE_GRIP := [1.0, 0.86, 0.78, 0.66, 1.08, 0.6, 0.8, 0.68, 0.42]
 ## Rolling drag per surface, as a fraction of the wheel's speed per second.
-const SURFACE_DRAG := [0.0, 0.03, 0.10, 0.22, 0.0, 0.35]
+const SURFACE_DRAG := [0.0, 0.03, 0.10, 0.22, 0.0, 0.35, 0.02, 0.16, 0.0]
 
 const BOOST_TIME := 4.0        ## seconds of boost from cold to bang
 const COOL_RATE := 0.16        ## heat lost per second off the boost
@@ -61,7 +63,7 @@ var slip := 0.0                ## 0..1 across the wheels: wheelspin plus sliding
 var dirt := 0.0                ## 0..1 dust and mud caked on the body
 var mud := 0.0                 ## 0..1 of that which is wet mud
 var frame_hint := 0            ## nearest track frame, kept by the race
-## What the last hit was against: "vehicle", "rock", "metal", "rubber" or "ground". Scenery
+## What the last hit was against: "vehicle", "rock", "metal", "rubber", "wood" or "ground". Scenery
 ## bodies say which with a "sound" meta; anything else counts as ground.
 var hit_kind := "ground"
 var progress := 0.0            ## laps done + fraction, kept by the race
@@ -110,14 +112,14 @@ var _dirt_meshes: Array[GeometryInstance3D] = []
 
 func _ready() -> void:
 	_gravity = ProjectSettings.get_setting("physics/3d/default_gravity", 14.0)
-	_surface_grip = def.get("surface_grip", [1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+	_surface_grip = _per_surface(def.get("surface_grip", []))
 	var front := INF
 	var rear := -INF
 	for spec in def.wheels:
 		front = minf(front, spec.pos.z)
 		rear = maxf(rear, spec.pos.z)
 	_wheelbase = maxf(rear - front, 0.5)
-	_surface_drag = def.get("surface_drag", [1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+	_surface_drag = _per_surface(def.get("surface_drag", []))
 	mass = def.mass
 	max_speed = def.top_speed
 	can_sleep = false
@@ -357,7 +359,9 @@ func _suspension(delta: float, drive: float, brake: float, handbrake: bool) -> v
 	var was_grounded := grounded
 	wheels_on_ground = 0
 	var slip_sum := 0.0
-	var surf_count := [0, 0, 0, 0, 0, 0]
+	var surf_count := []
+	surf_count.resize(Surface.size())
+	surf_count.fill(0)
 	for w in wheels:
 		var mount: Vector3 = global_transform * w.mount
 		var reach: float = def.rest + w.radius
@@ -492,6 +496,19 @@ func _hold_still(delta: float, throttle: float, reversing: bool) -> void:
 		return
 	apply_central_force(force)
 	angular_velocity -= up * angular_velocity.dot(up) * minf(delta * 10.0, 1.0)
+
+
+## How well this vehicle grips a surface, against packed dirt.
+func grip_on(surf: int) -> float:
+	return SURFACE_GRIP[surf] * _surface_grip[surf]
+
+
+## A class's per-surface factors, with 1.0 for every surface it doesn't list.
+static func _per_surface(factors: Array) -> Array:
+	var out := factors.duplicate()
+	while out.size() < Surface.size():
+		out.append(1.0)
+	return out
 
 
 func _surface_at(p: Vector3) -> int:
@@ -773,6 +790,10 @@ func _accumulate_dirt(delta: float, speed_ratio: float) -> void:
 	if surface == Surface.MUD or surface == Surface.WATER:
 		mud = minf(mud + delta * 0.25 * speed_ratio, 1.0)
 		dirt = minf(dirt + delta * 0.08 * speed_ratio, 1.0)
+	elif surface >= Surface.SNOW:
+		# Snow scours the dust and mud off.
+		dirt = maxf(dirt - delta * 0.01 * speed_ratio, 0.0)
+		mud = maxf(mud - delta * 0.03 * speed_ratio, 0.0)
 	else:
 		dirt = minf(dirt + delta * rate, 1.0)
 		mud = maxf(mud - delta * 0.015, 0.0)   # mud dries to dust

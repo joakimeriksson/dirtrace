@@ -17,6 +17,8 @@ var race: Node        ## the Race, for the track and the vehicle's track state
 var _steer_out := 0.0
 var _stuck := 0.0
 var _lost := 0.0
+var _progress_at := -1      ## main-loop sample of the furthest point reached lately
+var _no_progress := 0.0     ## seconds since it got any further
 var _reverse := 0.0
 var _choice_lap := -1
 var _take: Array[bool] = []
@@ -26,6 +28,8 @@ const LIKES := {
 	"ledge": {"bike": 0.8, "atv": 0.75, "buggy": 0.5, "rally": 0.35, "plugger": 0.05, "rig": 0.05},
 	"jump": {"bike": 0.8, "atv": 0.8, "buggy": 0.7, "rally": 0.5, "plugger": 0.4, "rig": 0.3},
 	"mud": {"bike": 0.1, "atv": 0.3, "buggy": 0.4, "rally": 0.05, "plugger": 0.95, "rig": 0.85},
+	# Studded rally tyres and the rig's chains bite on ice; a bike's two tyres don't.
+	"ice": {"bike": 0.1, "atv": 0.35, "buggy": 0.35, "rally": 0.9, "plugger": 0.5, "rig": 0.8},
 }
 var _wobble := 0.0
 @onready var vehicle: Vehicle = get_parent()
@@ -60,19 +64,21 @@ func _onto_branch(track: Track, i: int, k: int) -> Vector2i:
 
 ## The corner radius `k` samples ahead along the way this driver is going: onto a branch it
 ## means to take, or back onto the main loop past the end of the branch it's on.
-func _radius_ahead(track: Track, state: Dictionary, k: int) -> float:
+## The line and sample k samples ahead on the way this driver is going.
+func _ahead(track: Track, state: Dictionary, k: int) -> Array:
 	var on: int = state.get("branch", -1)
 	var i: int = state.index
 	if on >= 0:
 		var br := track.branches[on]
 		if i + k < br.size():
-			return br.radius[i + k]
-		return track.main.radius[track.main.at(br.to + i + k - br.size())]
+			return [br, i + k]
+		return [track.main, track.main.at(br.to + i + k - br.size())]
 	var onto := _onto_branch(track, i, k)
 	if onto.x >= 0:
 		var br := track.branches[onto.x]
-		return br.radius[br.at(onto.y)]
-	return track.main.radius[track.main.at(i + k)]
+		return [br, br.at(onto.y)]
+	return [track.main, track.main.at(i + k)]
+
 
 
 func _physics_process(delta: float) -> void:
@@ -138,13 +144,20 @@ func _physics_process(delta: float) -> void:
 	var allowed := INF
 	var reach := int((speed * 2.0 + 20.0) / track.step)
 	var here_y: float = line.points[i].y
+	var dirt_grip := vehicle.grip_on(Vehicle.Surface.DIRT)
 	for k in range(0, reach, 2):
-		var r := _radius_ahead(track, state, k)
-		var corner := sqrt(grip * g * r)
+		var a := _ahead(track, state, k)
+		var al: Track.Line = a[0]
+		var r: float = al.radius[a[1]]
+		# Ice (or powder) at the corner: less grip to turn on and to brake with.
+		var on_surf := 1.0
+		if al.surfaces.size() > 0:
+			on_surf = minf(vehicle.grip_on(al.surfaces[a[1]]) / dirt_grip, 1.0)
+		var corner := sqrt(grip * on_surf * g * r)
 		# Braking downhill takes longer: gravity pulls along the slope.
 		var dist := maxf(k * track.step, 0.1)
 		var fall := maxf(here_y - line.points[line.at(i + k)].y, 0.0) / dist
-		var decel := maxf(9.0 - g * fall, 4.0)
+		var decel := maxf(9.0 * on_surf - g * fall, 3.0)
 		allowed = minf(allowed, sqrt(corner * corner + 2.0 * decel * dist))
 	var top: float = vehicle.def.top_speed * (0.86 + 0.14 * skill) * pace * _top_share
 	allowed = minf(allowed, top)
@@ -186,6 +199,20 @@ func _physics_process(delta: float) -> void:
 	if _stuck > 6.0:
 		_stuck = 0.0
 		vehicle.reset_to_track()
+	# Going nowhere: shuffling back and forth between trees, or wandering about near the road.
+	# The stuck timer drains while it reverses, so this is the backstop.
+	var at: int = state.main
+	var n: int = race.track.main.size()
+	if _progress_at < 0 or posmod(at - _progress_at, n) in range(1, n / 4):
+		_progress_at = at
+		_no_progress = 0.0
+	elif not vehicle.controls_locked:
+		_no_progress += delta
+		if _no_progress > 10.0:
+			_no_progress = 0.0
+			_progress_at = -1
+			vehicle.reset_to_track()
+			return
 	if _reverse > 0.0:
 		_reverse -= delta
 		throttle = 0.0

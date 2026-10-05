@@ -22,6 +22,12 @@ TEXTURES = {
     "rocky_trail": "2k",          # the high rocky line
     "muddy_tracks": "2k",         # the mud crossing
     "aerial_sand": "2k",          # dunes in the distance
+    # Snow track
+    "snow_02": "2k",              # fresh powder off the road
+    "snow_03": "2k",              # trampled, tyre-tracked snow: the racing surface
+    "snow_01": "2k",              # a snowy trail with footprints, in hollows
+    "rock_face": "2k",            # grey alpine cliffs
+    "rocks_ground_04": "2k",      # the rocky line
     # Vehicles and props
     "rusty_metal_02": "1k",
     "rusty_painted_metal": "1k",

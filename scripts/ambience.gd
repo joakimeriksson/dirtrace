@@ -1,6 +1,7 @@
 extends Node
 
-## The air around the player, from gamesynth: open desert wind that rises with speed, a howling
+## The air around the player, from Brusverk: open desert wind (a blizzard on a snow track) that
+## rises with speed, a howling
 ## canyon wind that takes over when walls close in on both sides, and the festival crowd with
 ## its air horns around the start line. Does nothing without the extension.
 
@@ -22,7 +23,7 @@ func setup(p_race: Race) -> void:
 	if not ClassDB.class_exists("SoundGenerator") or OS.has_environment("DR_NO_AMBIENCE"):
 		set_process(false)
 		return
-	_desert = _start("wind", "Desert", -15.0)
+	_desert = _start("wind", "Blizzard" if race.terrain.snowy else "Desert", -15.0)
 	_desert_player = _last
 	_canyon = _start("wind", "Canyon", -80.0)
 	_canyon_player = _last

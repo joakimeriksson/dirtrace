@@ -12,6 +12,8 @@ class Line:
 	var width := PackedFloat32Array()
 	var radius := PackedFloat32Array()
 	var bank := PackedFloat32Array()
+	## The ground under each sample (a Vehicle.Surface), filled in once the terrain is loaded.
+	var surfaces := PackedInt32Array()
 	var closed := true
 	## Branch only: the main-loop sample each branch sample stands for (for lap progress),
 	## the main samples where it leaves and rejoins, and what sort of route it is.
@@ -114,6 +116,14 @@ static func _line(d: Dictionary, closed: bool) -> Line:
 		var flat := Vector3(t.x, 0.0, t.z).normalized()
 		l.rights.append(Vector3(-flat.z, 0.0, flat.x))
 	return l
+
+
+## Note the ground under every sample of every line, so drivers can look ahead for ice.
+func sample_surfaces(terrain: Terrain) -> void:
+	for l in [main] + branches:
+		l.surfaces.resize(l.size())
+		for i in l.size():
+			l.surfaces[i] = terrain.surface_at(l.points[i])
 
 
 func length() -> float:

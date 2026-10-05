@@ -110,10 +110,12 @@ def smoothstep(e0, e1, x):
 
 
 def natural(x, z, seed, T):
-    """The landscape before the track is cut into it, in one of three styles:
+    """The landscape before the track is cut into it, in one of four styles:
     badlands  rolling basins, ridged hills and terraced mesas
     mesa      a high tableland cut by canyons, with buttes standing on the canyon floors
     basin     a low bowl of dunes and mud flats
+    alpine    a mountain pass: a valley rising toward one side (`tilt`, metres per metre
+              along -z) between rocky knolls, under jagged, sharp-ridged peaks
     All end in a ring of mountains around the arena, so the world has no edge."""
     style = T.get("style", "badlands")
     wx = x + 120.0 * (fbm(x / 500.0, z / 500.0, seed + 201, 3) - 0.5)
@@ -135,6 +137,12 @@ def natural(x, z, seed, T):
         # Long dune ridges, all running the same way, and soft swells under them.
         dune = ridged((wx * 0.8 + wz * 0.6) / 120.0, (wz * 0.8 - wx * 0.6) / 420.0, seed + 5, 3)
         h += 9.0 * dune * smoothstep(120.0, 420.0, r0) + 12.0 * fbm(wx / 260.0, wz / 260.0, seed, 4)
+    elif style == "alpine":
+        base = fbm(wx / 520.0, wz / 520.0, seed, 5)
+        knolls = ridged(wx / 260.0, wz / 260.0, seed + 7, 5)
+        h = T.get("floor", 30.0) + 40.0 * base + 60.0 * knolls ** 2.0 - T.get("tilt", 0.1) * z
+        # Moraine ribs: long low ridges left by the glacier, across the valley.
+        h += 4.0 * ridged((wx * 0.6 - wz * 0.8) / 90.0, (wx * 0.8 + wz * 0.6) / 300.0, seed + 8, 3)
     else:
         base = fbm(wx / 650.0, wz / 650.0, seed, 5)
         ridge = ridged(wx / 420.0, wz / 420.0, seed + 7, 5)
@@ -148,7 +156,9 @@ def natural(x, z, seed, T):
         h = h + (terr - h) * smoothstep(0.45, 0.65, mesa) * 0.85
     r = np.sqrt(x * x + z * z)
     ring = smoothstep(T.get("ring_start", 640.0), T.get("ring_end", 980.0), r)
-    h += ring * (T.get("ring_height", 90.0) + T.get("ring_relief", 150.0) * ridged(x / 300.0, z / 300.0, seed + 31, 5))
+    # The peaks: sharper (a higher power of the ridged noise) for alpine ranges.
+    sharp = T.get("ring_sharpness", 1.0)
+    h += ring * (T.get("ring_height", 90.0) + T.get("ring_relief", 150.0) * ridged(x / 300.0, z / 300.0, seed + 31, 5) ** sharp)
     far_ring = smoothstep(1800.0, 3200.0, r)
     h += far_ring * 260.0 * fbm(x / 1500.0, z / 1500.0, seed + 77, 4)
     # Fine grit so flat ground isn't billiard-table flat.
@@ -371,7 +381,8 @@ class Line:
             self.berm = np.where(k > 0, 0.5, self.berm)
             if kind == "canyon":
                 self.rock = np.maximum(self.rock, 0.45 * k)
-        elif kind == "mud":
+        elif kind == "mud" or kind == "ice":
+            # On a snow track the mud channel is ice: same patches, frozen.
             self.mud = np.maximum(self.mud, self.span(self.index(f["from"]), self.index(f["to"]), 25.0))
         elif kind == "rock":
             self.rock = np.maximum(self.rock, self.span(self.index(f["from"]), self.index(f["to"]), 25.0))
@@ -732,10 +743,31 @@ def main():
                 props["boulder"].append([x, y, z, float(rng.uniform(2.5, 7.0)), float(rng.uniform(0, 6.283))])
         elif o < 40 and rng.random() < 0.25:
             props["boulder"].append([x, y, z, float(rng.uniform(0.8, 3.2)), float(rng.uniform(0, 6.283))])
-        elif o < 120 and rng.random() < 0.06:
+        elif o < 120 and rng.random() < 0.06 * T.get("deadtrees", 1.0):
             props["deadtree"].append([x, y, z, float(rng.uniform(0.8, 1.4)), float(rng.uniform(0, 6.283))])
         elif o < 60 and rng.random() < 0.012:
             props["wreck"].append([x, y, z, 1.0, float(rng.uniform(0, 6.283))])
+
+    # Pine forest (snow tracks): belts and clumps where a slow noise says so, thinning out
+    # up the slopes and stopping at the treeline, never on a road or a cliff.
+    forest = T.get("forest", 0.0)
+    if forest > 0:
+        props["pine"] = []
+        n_try = int(60000 * forest)
+        px_ = rng.uniform(-(FINE / 2 - 10), FINE / 2 - 10, n_try)
+        pz_ = rng.uniform(-(FINE / 2 - 10), FINE / 2 - 10, n_try)
+        belt = fbm(px_ / 210.0, pz_ / 210.0, seed + 55, 3) + 0.25 * fbm(px_ / 40.0, pz_ / 40.0, seed + 56, 2)
+        treeline = T.get("treeline", 200.0)
+        for x, z, b in zip(px_, pz_, belt):
+            i, j = int(round(x + (FINE - 1) / 2)), int(round(z + (FINE - 1) / 2))
+            # Clear of the road by more than a car's width: a run-off, not a wall of trunks.
+            if road[j, i] > 0.01 or over[j, i] < T.get("tree_clearance", 14.0) or pad[j, i] > 0.02 or slope[j, i] > 0.75:
+                continue
+            y = float(h[j, i])
+            thin = smoothstep(treeline - 40.0, treeline, y) + slope[j, i] * 0.6
+            if b - thin * 0.4 < 0.62 - 0.08 * forest or rng.random() < 0.35:
+                continue
+            props["pine"].append([float(x), y, float(z), float(rng.uniform(0.7, 1.5)), float(rng.uniform(0, 6.283))])
 
     def beside(line, i, off, reach=6.0):
         """A spot `off` metres to the right of sample i, if it's on the map and it and the
@@ -782,9 +814,19 @@ def main():
     ys, xs = np.gradient(h)
     shade = np.clip(0.6 + (-xs * 0.7 - ys * 0.7) * 0.8, 0, 1)
     hn = (h - h.min()) / (h.max() - h.min())
-    rgb = np.stack([0.75 * hn + 0.25, 0.55 * hn + 0.2, 0.35 * hn + 0.15], axis=-1) * shade[..., None]
-    rgb = rgb * (1 - road[..., None] * 0.7) + road[..., None] * np.array([1.0, 0.62, 0.3]) * 0.7
-    rgb = rgb * (1 - mudmask[..., None] * 0.6) + mudmask[..., None] * np.array([0.2, 0.15, 0.1]) * 0.6
+    snow = spec.get("env", {}).get("snow", False)
+    if snow:
+        rgb = np.stack([0.35 * hn + 0.55, 0.33 * hn + 0.58, 0.3 * hn + 0.64], axis=-1) * (0.45 + 0.55 * shade[..., None])
+        rgb = rgb * (1 - road[..., None] * 0.7) + road[..., None] * np.array([0.35, 0.42, 0.55]) * 0.7
+        rgb = rgb * (1 - mudmask[..., None] * 0.7) + mudmask[..., None] * np.array([0.55, 0.8, 0.95]) * 0.7
+        if "pine" in props:
+            for x, _, z, _, _ in props["pine"]:
+                i, j = int(round(x + (FINE - 1) / 2)), int(round(z + (FINE - 1) / 2))
+                rgb[j - 2:j + 3, i - 2:i + 3] *= np.array([0.45, 0.6, 0.5])
+    else:
+        rgb = np.stack([0.75 * hn + 0.25, 0.55 * hn + 0.2, 0.35 * hn + 0.15], axis=-1) * shade[..., None]
+        rgb = rgb * (1 - road[..., None] * 0.7) + road[..., None] * np.array([1.0, 0.62, 0.3]) * 0.7
+        rgb = rgb * (1 - mudmask[..., None] * 0.6) + mudmask[..., None] * np.array([0.2, 0.15, 0.1]) * 0.6
     for wdef in water_out:
         cx, _, cz = wdef["center"]
         pool = (np.sqrt((gx - cx) ** 2 + (gz - cz) ** 2) < wdef["radius"]) & (h < wdef["center"][1])

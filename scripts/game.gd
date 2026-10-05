@@ -7,7 +7,7 @@ const TITLE := "DIRTRACE"
 const LAPS := 3
 
 ## The tracks, in menu order (folders under res://tracks, baked by tools/track/bake_track.py).
-const TRACKS := ["rustback", "thunderhead", "sludge"]
+const TRACKS := ["rustback", "thunderhead", "sludge", "frostbite"]
 
 ## Difficulty: how fast and bold the rivals are, and how much the field adapts to you.
 ##   skill     the rivals' pace, picked per rival from this range (1.0 is flat out); mostly how

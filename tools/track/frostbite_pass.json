@@ -1,0 +1,394 @@
+{
+ "id": "frostbite",
+ "name": "Frostbite Pass",
+ "order": 4,
+ "seed": 23,
+ "laps": 3,
+ "blurb": "Over the mountain in a snowstorm. A long climb through the pines to a knife-edge summit ridge, a gorge cut through the peaks, and a frozen lake where only studs and chains hold on.",
+ "_comment": "Control points are [x, z, y, width] in metres; the loop closes from the last back to the first, and the race runs in the order of the points. See tools/track/bake_track.py for the feature types. On a snow track (env.snow) 'ice' paints the splat's mud channel, which the game reads as ice.",
+ "terrain": {
+  "style": "alpine",
+  "floor": 26,
+  "tilt": 0.09,
+  "conform": 0.85,
+  "conform_far": 220,
+  "ring_start": 620,
+  "ring_end": 950,
+  "ring_height": 150,
+  "ring_relief": 330,
+  "ring_sharpness": 1.6,
+  "forest": 1.0,
+  "treeline": 135,
+  "deadtrees": 0.15,
+  "props": 0.7
+ },
+ "env": {
+  "snow": true,
+  "snowfall": 1.0,
+  "sun_elevation": 30,
+  "sun_azimuth": 160,
+  "sun_color": [
+   0.9,
+   0.93,
+   1.0
+  ],
+  "sun_energy": 1.35,
+  "ambient": 1.1,
+  "zenith": [
+   0.36,
+   0.42,
+   0.52
+  ],
+  "horizon": [
+   0.72,
+   0.76,
+   0.82
+  ],
+  "haze": [
+   0.8,
+   0.83,
+   0.88
+  ],
+  "fog_color": [
+   0.74,
+   0.78,
+   0.84
+  ],
+  "fog_density": 0.0022,
+  "exposure": 0.86,
+  "clouds": 1.0,
+  "fill": 0.35,
+  "fill_color": [
+   0.7,
+   0.78,
+   0.95
+  ],
+  "bounce_color": [
+   0.72,
+   0.78,
+   0.88
+  ],
+  "strata_tint": [
+   0.78,
+   0.8,
+   0.86
+  ],
+  "tint_strength": 0.15,
+  "ground_tint": [
+   0.95,
+   0.97,
+   1.02
+  ],
+  "road_tint": [
+   0.86,
+   0.88,
+   0.92
+  ],
+  "far_color": [
+   0.78,
+   0.82,
+   0.88
+  ]
+ },
+ "main": [
+  [
+   -80,
+   330,
+   40,
+   28
+  ],
+  [
+   50,
+   240,
+   41,
+   28
+  ],
+  [
+   170,
+   130,
+   46,
+   26
+  ],
+  [
+   240,
+   -10,
+   58,
+   24
+  ],
+  [
+   340,
+   -140,
+   72,
+   22
+  ],
+  [
+   470,
+   -200,
+   84,
+   21
+  ],
+  [
+   530,
+   -330,
+   96,
+   20
+  ],
+  [
+   450,
+   -455,
+   108,
+   20
+  ],
+  [
+   290,
+   -505,
+   116,
+   22
+  ],
+  [
+   130,
+   -475,
+   112,
+   22
+  ],
+  [
+   -20,
+   -405,
+   100,
+   24
+  ],
+  [
+   -170,
+   -335,
+   86,
+   24
+  ],
+  [
+   -310,
+   -265,
+   72,
+   22
+  ],
+  [
+   -440,
+   -140,
+   60,
+   22
+  ],
+  [
+   -480,
+   20,
+   52,
+   24
+  ],
+  [
+   -410,
+   170,
+   46,
+   26
+  ],
+  [
+   -290,
+   280,
+   42,
+   26
+  ],
+  [
+   -180,
+   345,
+   40,
+   28
+  ]
+ ],
+ "branches": [
+  {
+   "name": "Avalanche Chute",
+   "kind": "jump",
+   "from": 9.2,
+   "to": 12.4,
+   "points": [
+    [
+     -30,
+     -500,
+     106,
+     16
+    ],
+    [
+     -160,
+     -465,
+     94,
+     16
+    ],
+    [
+     -280,
+     -385,
+     80,
+     17
+    ]
+   ],
+   "features": [
+    {
+     "type": "table",
+     "at": 0.33,
+     "height": 2.0,
+     "up": 18,
+     "top": 10,
+     "down": 30
+    },
+    {
+     "type": "table",
+     "at": 0.5,
+     "height": 1.8,
+     "up": 18,
+     "top": 9,
+     "down": 28
+    }
+   ]
+  },
+  {
+   "name": "Frozen Lake",
+   "kind": "ice",
+   "from": 12.7,
+   "to": 15.5,
+   "points": [
+    [
+     -410,
+     -60,
+     56,
+     24
+    ],
+    [
+     -395,
+     30,
+     52,
+     24
+    ],
+    [
+     -372,
+     120,
+     48,
+     24
+    ]
+   ],
+   "features": [
+    {
+     "type": "ice",
+     "from": 0.15,
+     "to": 0.85
+    }
+   ]
+  }
+ ],
+ "features": [
+  {
+   "type": "crest",
+   "at": 2.1,
+   "length": 50,
+   "height": 2.0
+  },
+  {
+   "type": "jump",
+   "at": 3.5,
+   "kicker": 1.8,
+   "kicker_length": 22,
+   "gap": 20,
+   "depth": 2.5
+  },
+  {
+   "type": "whoops",
+   "from": 4.4,
+   "to": 5.2,
+   "amplitude": 0.6,
+   "wavelength": 22
+  },
+  {
+   "type": "canyon",
+   "from": 6.3,
+   "to": 7.9,
+   "wall": 30
+  },
+  {
+   "type": "ice",
+   "from": 7.95,
+   "to": 8.7
+  },
+  {
+   "type": "ridge",
+   "from": 8.7,
+   "to": 9.6,
+   "drop": 18
+  },
+  {
+   "type": "table",
+   "at": 11.1,
+   "height": 2.2,
+   "up": 20,
+   "top": 10,
+   "down": 30
+  },
+  {
+   "type": "whoops",
+   "from": 15.6,
+   "to": 16.4,
+   "amplitude": 0.55,
+   "wavelength": 20
+  },
+  {
+   "type": "start",
+   "at": 0.0
+  }
+ ],
+ "festival": {
+  "name": "Frostfire",
+  "colors": [
+   [
+    0.1,
+    0.55,
+    0.85
+   ],
+   [
+    0.95,
+    0.35,
+    0.1
+   ],
+   [
+    0.92,
+    0.94,
+    0.98
+   ],
+   [
+    0.12,
+    0.12,
+    0.14
+   ]
+  ],
+  "balloon": [
+   [
+    0.1,
+    0.5,
+    0.85
+   ],
+   [
+    0.95,
+    0.95,
+    0.98
+   ]
+  ],
+  "fires": 10,
+  "beams": 0.8,
+  "flares": [
+   [
+    0.3,
+    0.7,
+    1.0
+   ],
+   [
+    1.0,
+    0.4,
+    0.1
+   ]
+  ],
+  "stage_side": 1,
+  "glow": true
+ }
+}

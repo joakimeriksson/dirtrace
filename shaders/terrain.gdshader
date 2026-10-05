@@ -1,8 +1,10 @@
 shader_type spatial;
-// Desert terrain. A camera-following clipmap displaced by two heightmaps: the 1 m map over the
+// Terrain. A camera-following clipmap displaced by two heightmaps: the 1 m map over the
 // arena and an 8 m map out to the horizon. Materials (Texture2DArray layers):
 //   0 red sand road, 1 sandy gravel ground, 2 cracked rock cliffs, 3 rocky trail,
 //   4 muddy tracks, 5 wind-blown sand.
+// Snow tracks (snowy) load the snow set instead, in the same slots: 0 tyre-packed snow road,
+// 1 powder, 2 grey alpine rock, 3 rocky line, 4 ice, 5 drifted snow in hollows.
 // The splat map says where the road, mud and rock line are; slope decides where cliffs show.
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
@@ -25,6 +27,8 @@ uniform vec3 strata_tint : source_color = vec3(0.86, 0.6, 0.44);
 uniform float tint_strength = 0.35;
 uniform vec3 ground_tint : source_color = vec3(1.0);   // per-track colour casts
 uniform vec3 road_tint : source_color = vec3(1.0);
+uniform vec3 far_color : source_color = vec3(0.62, 0.45, 0.33);   // the ground's colour from afar
+uniform bool snowy = false;
 
 varying vec3 world_pos;
 varying float fine_weight;
@@ -157,7 +161,9 @@ void fragment() {
 	float rocky = sp.a;
 	float m = macro(p);
 	float slope = 1.0 - n.y;
-	float cliff = smoothstep(0.22, 0.42, slope + (m - 0.5) * 0.12) * (1.0 - road);
+	// Snow clings to all but the steep faces, so less rock shows on a snow track.
+	vec2 cliff_band = snowy ? vec2(0.3, 0.5) : vec2(0.22, 0.42);
+	float cliff = smoothstep(cliff_band.x, cliff_band.y, slope + (m - 0.5) * 0.12) * (1.0 - road);
 
 	// Ground: sandy gravel, drifting to fine wind-blown sand in hollows and on flats.
 	vec4 ground = sample_alb(p, 6.0, 1.0, m);
@@ -193,7 +199,7 @@ void fragment() {
 		vec3 mdn = sample_nrm(p, 4.0, 4.0, m);
 		float mb = smoothstep(0.25, 0.6, mud + (md.r - 0.3) * 0.5);
 		col = mix(col, md, mb);
-		col.a = mix(col.a, 0.25, mb * 0.8);   // wet: shinier
+		col.a = mix(col.a, snowy ? 0.04 : 0.25, mb * 0.8);   // wet: shinier; ice: a mirror
 		tn = normalize(mix(tn, mdn, mb));
 	}
 	vec3 wn = ts_to_world_top(tn, n);
@@ -218,17 +224,25 @@ void fragment() {
 		float band = sin(world_pos.y * 0.9 + vnoise(p / 23.0) * 4.0) * 0.5 + 0.5;
 		float band2 = sin(world_pos.y * 0.23 + 1.3) * 0.5 + 0.5;
 		c.rgb *= mix(vec3(1.0), strata_tint * 1.25, band * 0.35 + band2 * 0.25);
+		if (snowy) {
+			// Cold grey granite, with snow caught on every ledge and bump that faces up.
+			c.rgb = mix(vec3(dot(c.rgb, vec3(0.3, 0.45, 0.25))), c.rgb, 0.3) * vec3(0.82, 0.86, 0.94);
+			float ledge = smoothstep(0.45, 0.75, cn.y + (vnoise(world_pos.xz / 2.5 + world_pos.y * 0.3) - 0.5) * 0.5);
+			vec4 snow_c = sample_alb(p, 6.0, 1.0, m);
+			c = mix(c, snow_c, ledge);
+			cn = normalize(mix(cn, n, ledge * 0.6));
+		}
 		col = mix(col, c, cliff);
 		wn = normalize(mix(wn, cn, cliff));
 	}
 
 	// Macro tint so distant ground isn't a uniform wash.
-	col.rgb *= mix(vec3(0.82, 0.78, 0.74), vec3(1.08, 1.0, 0.92), m);
+	col.rgb *= snowy ? mix(vec3(0.9, 0.92, 0.96), vec3(1.03, 1.03, 1.03), m) : mix(vec3(0.82, 0.78, 0.74), vec3(1.08, 1.0, 0.92), m);
 	col.rgb = mix(col.rgb, col.rgb * strata_tint * 1.3, tint_strength * (1.0 - road) * 0.5);
 	col.rgb *= mix(ground_tint, road_tint, road);
 	// Far away, ease off the high-frequency detail (it aliases) toward the macro colour.
 	float far_fade = smoothstep(400.0, 1600.0, dist);
-	col.rgb = mix(col.rgb, vec3(0.62, 0.45, 0.33) * (0.8 + 0.4 * m), far_fade * 0.6);
+	col.rgb = mix(col.rgb, far_color * (0.8 + 0.4 * m), far_fade * 0.6);
 	wn = normalize(mix(wn, n, far_fade));
 
 	ALBEDO = col.rgb;

@@ -2,7 +2,7 @@ class_name VehicleFx
 extends Node3D
 
 ## Per-vehicle effects: dust plumes behind the wheels (tan on dirt and sand, dark sprays of
-## mud, white splashes in water), exhaust flame while boosting, and smoke from a cooked engine.
+## mud, white splashes in water, clouds of snow and thrown clumps of powder), exhaust flame while boosting, and smoke from a cooked engine.
 
 var _wheel_fx: Array = []     ## [{dust, mud, wheel}]
 var _flame: GPUParticles3D
@@ -14,7 +14,12 @@ const DUST_COLORS := {
 	Vehicle.Surface.GRAVEL: Color(0.66, 0.56, 0.45),
 	Vehicle.Surface.SAND: Color(0.86, 0.7, 0.52),
 	Vehicle.Surface.ROCK: Color(0.6, 0.52, 0.45),
+	Vehicle.Surface.SNOW: Color(0.9, 0.93, 0.97),
+	Vehicle.Surface.POWDER: Color(0.95, 0.97, 1.0),
+	Vehicle.Surface.ICE: Color(0.82, 0.88, 0.94),
 }
+## How much of a plume each surface throws up: ice only gives a little frost when sliding.
+const DUST_AMOUNT := {Vehicle.Surface.SNOW: 0.55, Vehicle.Surface.POWDER: 0.75, Vehicle.Surface.ICE: 0.25}
 
 
 func _ready() -> void:
@@ -133,6 +138,8 @@ func _process(_delta: float) -> void:
 		var on := bool(w.contact) and not v.is_wrecked and (speed > 3.0 or float(w.slip) > 0.3)
 		var surf: int = w.surface
 		var wet := surf == Vehicle.Surface.MUD or surf == Vehicle.Surface.WATER
+		# Clumps: mud and water spray, and powder snow thrown off the tyres.
+		var clumps := wet or surf == Vehicle.Surface.POWDER
 		if on:
 			dust.global_position = w.point + Vector3.UP * 0.3
 			mud.global_position = w.point + Vector3.UP * 0.2
@@ -140,16 +147,21 @@ func _process(_delta: float) -> void:
 			mud.global_basis = v.global_basis
 		var intensity := clampf(speed / 30.0 + float(w.slip) * 0.8, 0.0, 1.0)
 		dust.emitting = on and (not wet or surf == Vehicle.Surface.WATER)
-		dust.amount_ratio = intensity
+		dust.amount_ratio = clampf(intensity * DUST_AMOUNT.get(surf, 1.0), 0.0, 1.0)
 		if dust.emitting:
 			var c: Color = DUST_COLORS.get(surf, Color(0.85, 0.85, 0.82))
 			if surf == Vehicle.Surface.WATER:
 				c = Color(0.85, 0.82, 0.75)
 			(dust.process_material as ParticleProcessMaterial).color = c
-		mud.emitting = on and wet and speed > 4.0
+		mud.emitting = on and clumps and speed > 4.0
 		mud.amount_ratio = intensity
 		if mud.emitting:
-			(mud.process_material as ParticleProcessMaterial).color = Color(0.2, 0.14, 0.09) if surf == Vehicle.Surface.MUD else Color(0.55, 0.45, 0.35)
+			var clump := Color(0.55, 0.45, 0.35)
+			if surf == Vehicle.Surface.MUD:
+				clump = Color(0.2, 0.14, 0.09)
+			elif surf == Vehicle.Surface.POWDER:
+				clump = Color(0.92, 0.95, 1.0)
+			(mud.process_material as ParticleProcessMaterial).color = clump
 	_flame.emitting = v.boosting and not v.is_wrecked
 	_smoke.emitting = v.heat > 0.7 or v.damage > 0.75
 	if _smoke.emitting:

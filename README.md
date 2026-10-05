@@ -8,7 +8,7 @@ a split route and a mud crossing. Godot 4.7, GDScript.
 
 ```sh
 godot --path .                          # title -> track select -> garage -> race
-DR_TRACK=thunderhead godot --path . res://scenes/race.tscn   # rustback, thunderhead, sludge
+DR_TRACK=thunderhead godot --path . res://scenes/race.tscn   # rustback, thunderhead, sludge, frostbite
 godot --path . res://scenes/race.tscn   # straight into a race (buggy)
 DR_VEHICLE=bike godot --path . res://scenes/race.tscn
 ```
@@ -52,14 +52,24 @@ trucks, flags, fires, a tethered balloon, and fireworks at the start and the fin
 baker flattens the ground for it; the track's JSON gives it a theme (`"festival"`: name,
 colours, balloon, fires, searchlight strength, which side the stage is on).
 
+## Snow track
+
+Frostbite Pass (`"snow": true` in its env) is a mountain pass in a snowstorm: an alpine landscape
+style, the snow texture set, pine forest (`"forest"`, `"treeline"`, `"tree_clearance"` in its
+terrain), falling snow, the Blizzard wind and grey snow-capped rock. Under the tyres the road
+is packed snow, off it is deep powder, and the splat map's mud channel is ice (an `ice` feature).
+Each vehicle class has its own grip on these: studded rally tyres and the rig's chains hold on
+ice, the plugger floats on powder, and a bike slides about. The AI slows for ice ahead.
+
 ## Rebuilding generated content
 
 ```sh
 python3 tools/track/bake_track.py tools/track/rustback_ridge.json tracks/rustback
 python3 tools/track/bake_track.py tools/track/thunderhead_mesa.json tracks/thunderhead
 python3 tools/track/bake_track.py tools/track/sludge_basin.json tracks/sludge
+python3 tools/track/bake_track.py tools/track/frostbite_pass.json tracks/frostbite
 python3 tools/fetch_textures.py           # CC0 textures from Poly Haven -> assets/textures/
-python3 tools/pack_terrain_textures.py    # -> assets/terrain/*.png (git-ignored, needed to run)
+python3 tools/pack_terrain_textures.py    # -> assets/terrain/*.png and snow_*.png (git-ignored, needed to run)
 for v in buggy rally atv bike plugger rig; do
   /Applications/Blender.app/Contents/MacOS/Blender -b -P tools/blender/build_$v.py -- models/vehicles/$v.glb
 done

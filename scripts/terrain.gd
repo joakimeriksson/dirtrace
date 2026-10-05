@@ -19,6 +19,9 @@ var far_res := 8.0
 var heights := PackedFloat32Array()
 var splat_image: Image
 var water: Array = []       ## [{center: Vector3, radius: float}]
+## A snow track ("snow": true in its env): snow textures, and the road is packed snow, the
+## ground off it powder, and the mud channel of the splat map is ice.
+var snowy := false
 var _levels: Array[MeshInstance3D] = []
 var _material: ShaderMaterial
 
@@ -27,6 +30,7 @@ func load_track(dir: String, info: Dictionary) -> void:
 	fine_size = int(info.get("fine_size", 1536))
 	far_size = int(info.get("far_size", 1024))
 	far_res = float(info.get("far_res", 8.0))
+	snowy = bool(info.get("env", {}).get("snow", false))
 	heights = FileAccess.get_file_as_bytes(dir.path_join("height.bin")).to_float32_array()
 	var far := FileAccess.get_file_as_bytes(dir.path_join("far.bin")).to_float32_array()
 	var splat_tex := load(dir.path_join("splat.png")) as Texture2D
@@ -69,14 +73,16 @@ func _build_mesh(far: PackedFloat32Array, splat_tex: Texture2D, info: Dictionary
 	_material.set_shader_parameter("height_fine", ImageTexture.create_from_image(fine_img))
 	_material.set_shader_parameter("height_far", ImageTexture.create_from_image(far_img))
 	_material.set_shader_parameter("splat", splat_tex)
-	_material.set_shader_parameter("albedo_rough", load("res://assets/terrain/albedo_rough.png"))
-	_material.set_shader_parameter("normals", load("res://assets/terrain/normal.png"))
+	var set_prefix := "snow_" if snowy else ""
+	_material.set_shader_parameter("albedo_rough", load("res://assets/terrain/%salbedo_rough.png" % set_prefix))
+	_material.set_shader_parameter("normals", load("res://assets/terrain/%snormal.png" % set_prefix))
+	_material.set_shader_parameter("snowy", snowy)
 	_material.set_shader_parameter("fine_size", float(fine_size))
 	_material.set_shader_parameter("far_size", float(far_size))
 	_material.set_shader_parameter("far_res", far_res)
 	_material.set_shader_parameter("grid_half", CELLS / 2.0)
 	var look: Dictionary = info.get("env", {})
-	for key in ["strata_tint", "ground_tint", "road_tint"]:
+	for key in ["strata_tint", "ground_tint", "road_tint", "far_color"]:
 		if look.has(key):
 			_material.set_shader_parameter(key, Color(look[key][0], look[key][1], look[key][2]))
 	if look.has("tint_strength"):
@@ -213,6 +219,14 @@ func surface_at(p: Vector3) -> int:
 	if in_water(p):
 		return Vehicle.Surface.WATER
 	var s := splat_at(p.x, p.z)
+	if snowy:
+		if s.g > 0.45:
+			return Vehicle.Surface.ICE
+		if s.r > 0.5:
+			return Vehicle.Surface.ROCK if s.a > 0.5 else Vehicle.Surface.SNOW
+		if normal_at(p.x, p.z).y < 0.8:
+			return Vehicle.Surface.ROCK
+		return Vehicle.Surface.POWDER
 	if s.g > 0.45:
 		return Vehicle.Surface.MUD
 	if s.r > 0.5:

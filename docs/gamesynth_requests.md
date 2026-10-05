@@ -95,3 +95,28 @@ Joakim compared real / new / old on the test bench and says the new tyre is bett
 - Not done yet: a `water` surface (your `wet_tyres.toml` still covers it), and Round 2 item 2,
   the Debris layer in `mud_splash` "Water crossing". Wind's `hiss/level` default is also still
   the old bright one; keep your override for now.
+
+## Round 3, 2026-10-05: snow and ice (for the new snow track, Frostbite Pass)
+
+The game now has a snow track with three new ground types under the tyres. The `tyre` generator
+has no snow, so for now they borrow existing points on its `surface` input
+(`SURFACE_INPUT` in `scripts/engine_audio.gd`):
+
+| Ground | What it is | Borrowed `surface` value |
+|---|---|---|
+| packed snow | the racing line: tyre-packed, rutted | 0.4 (between gravel and sand) |
+| powder | deep fresh snow off the road | 0.55 (a muffled sand) |
+| ice | a frozen lake and icy patches | 1.0 (rock/tarmac) |
+
+Requests:
+1. `tyre`: snow surfaces.
+   - **Packed snow**: the dull, squeaky crunch of compacting snow. It's low-mid, with no stones,
+     and it squeaks more in the cold.
+   - **Powder**: a soft, deep hush with very little grain, plus the whump of the car ploughing
+     through.
+   - **Ice**: a smooth glassy hum. When `slip` is high it should be a thin hiss of studs and chains
+     scraping. Please keep it out of the 3–5 kHz "rain" band.
+   - As extra points on `surface` or as a separate input, whichever is easier.
+2. `wind` "Blizzard": we use it with `hiss/level` 0 and `whistle/level` at most 0.25, as with
+   the other wind presets. Without the hiss it's thin for a snowstorm. Could it get a fuller,
+   low howl and buffeting that don't rely on high noise?

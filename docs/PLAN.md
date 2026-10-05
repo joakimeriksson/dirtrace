@@ -162,3 +162,19 @@ Still open from the analysis, in suggested order:
 - **Crowd**: shaped figures with faces, hair, caps and sunglasses, bent limbs, shoes, cans; colours vary per person.
 - **Dark shadows fixed**: the sky gave shadows almost no light (a dark sky in linear light), so shadowed ground rendered black on Thunderhead. Half the ambient light is now a warm bounce colour, plus a soft fill light from the sky side.
 - **"Rain" sound**: recorded every audio bus in a race. Tyres were a clean low rumble; the hiss came from the desert wind's 3.5 kHz hiss layer (removed) and rivals' boost whooshes from all over the field (now only within 35 m).
+
+## Update 2026-10-05: snow track, Frostbite Pass
+
+- Fourth track: 2.8 km over a mountain pass. A climb through pines, a jump and moguls, a gorge
+  through the peaks, ice on the summit, a knife-edge ridge, then down past a frozen lake.
+  Routes: Avalanche Chute (two jumps) and Frozen Lake (a sheet of ice across the inside).
+  Festival: "Frostfire".
+- New surfaces: packed snow, powder and ice, with per-class grip. AI corner speeds and braking
+  read the surface ahead.
+- Look: snow texture set (Poly Haven snow_01-03, rock_face, rocks_ground_04, ice made from
+  snow_02), pines in culled 192 m tiles with trunk colliders, falling snow, white wheel plumes.
+- AI: a backstop that resets a driver after 10 s without progress. It was shuffling between
+  trees forever.
+- Tests: autopilot races give 1 wreck with the buggy and 0 with the bike, and 53 fps against
+  59 on Rustback.
+- Sound: borrowed tyre surfaces for now; snow and ice requested from Brusverk (Round 3).

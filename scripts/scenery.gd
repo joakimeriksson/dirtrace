@@ -2,7 +2,7 @@ class_name Scenery
 extends Node3D
 
 ## Everything that stands on the terrain: boulders (MultiMesh, with colliders for the big ones
-## near the track), dead trees, tyre walls on the outside of corners, scrap barriers, flapping
+## near the track), dead trees, snowy pine forests, tyre walls on the outside of corners, scrap barriers, flapping
 ## banners, rusted wrecks, and the start gantry. Positions come from the baker (track.json).
 
 const TEX := "res://assets/textures/"
@@ -22,6 +22,7 @@ func build(p_race) -> void:
 	var props: Dictionary = race.track.props
 	_boulders(props.get("boulder", []))
 	_trees(props.get("deadtree", []))
+	_pines(props.get("pine", []))
 	_tyres(props.get("tyres", []))
 	_banners(props.get("banner", []))
 	_scrapwalls(props.get("scrapwall", []))
@@ -53,7 +54,10 @@ func _pbr(name: String, scale: float, tint := Color.WHITE) -> StandardMaterial3D
 
 
 func _materials() -> void:
-	_rock_mat = _pbr("rock_boulder_cracked", 6.0, Color(1.0, 0.92, 0.85))
+	if race.terrain.snowy:
+		_rock_mat = null
+	else:
+		_rock_mat = _pbr("rock_boulder_cracked", 6.0, Color(1.0, 0.92, 0.85))
 	_rust_mat = _pbr("rusty_metal_02", 2.5)
 	_rust_mat.metallic = 0.4
 	_iron_mat = _pbr("rusty_corrugated_iron", 3.0)
@@ -140,7 +144,7 @@ func _boulders(list: Array) -> void:
 				body.add_child(cs)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = _rock_mat
+		mmi.material_override = _rock_mat if _rock_mat else _snow_rock_material()
 		mmi.visibility_range_end = 1400.0
 		add_child(mmi)
 
@@ -160,6 +164,124 @@ func _trees(list: Array) -> void:
 	mmi.material_override = _wood_mat
 	mmi.visibility_range_end = 900.0
 	add_child(mmi)
+
+
+## Grey alpine rock with snow lying on whatever faces up (shaders/snow_rock.gdshader).
+func _snow_rock_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/snow_rock.gdshader")
+	m.set_shader_parameter("rock_albedo", _tex("rock_face", "diff"))
+	m.set_shader_parameter("rock_normal", _tex("rock_face", "nor_gl"))
+	m.set_shader_parameter("snow_albedo", _tex("snow_02", "diff"))
+	return m
+
+
+## Pines: snow-laden trees, each with a trunk collider, since the forest comes close to the
+## road in places. Thousands of them, so they're drawn as one MultiMesh per 192 m tile: a
+## tile out of view, or out of shadow range, is skipped whole.
+func _pines(list: Array) -> void:
+	if list.is_empty():
+		return
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.95
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.set_meta("sound", "wood")
+	add_child(body)
+	var trunk := CylinderShape3D.new()
+	trunk.radius = 0.4
+	trunk.height = 6.0
+	# Two shapes of tree: a tall narrow spruce and a fuller fir.
+	var meshes := [pine_mesh(3, 0.32), pine_mesh(8, 0.42)]
+	const TILE := 192.0
+	var tiles := {}   ## Vector3i(tile x, tile z, shape) -> [prop]
+	for i in list.size():
+		var b: Array = list[i]
+		var key := Vector3i(floori(b[0] / TILE), floori(b[2] / TILE), i % 2)
+		if not tiles.has(key):
+			tiles[key] = []
+		tiles[key].append(b)
+	for key in tiles:
+		var trees: Array = tiles[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = meshes[key.z]
+		mm.instance_count = trees.size()
+		for j in trees.size():
+			var b: Array = trees[j]
+			var s: float = b[3]
+			var pos := Vector3(b[0], b[1] - 0.3, b[2])
+			mm.set_instance_transform(j, Transform3D(Basis(Vector3.UP, b[4]).scaled(Vector3(s, s * (0.9 + 0.25 * fposmod(b[4] * 7.3, 1.0)), s)), pos))
+			var cs := CollisionShape3D.new()
+			cs.shape = trunk
+			cs.position = pos + Vector3.UP * 3.0
+			body.add_child(cs)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.visibility_range_end = 1300.0
+		add_child(mmi)
+
+
+## A pine about 11 m tall: a dark trunk and stacked, drooping tiers of needles, each with snow
+## lying on its upper side and darker green underneath. `width` is the tiers' spread per metre
+## of height below the top.
+static func pine_mesh(seed: int, width: float) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bark := Color(0.16, 0.11, 0.08)
+	var sides := 6
+	for k in sides:
+		var a0 := TAU * k / sides
+		var a1 := TAU * (k + 1) / sides
+		var r := 0.32
+		var b0 := Vector3(cos(a0) * r, 0.0, sin(a0) * r)
+		var b1 := Vector3(cos(a1) * r, 0.0, sin(a1) * r)
+		var t0 := Vector3(b0.x * 0.4, 4.0, b0.z * 0.4)
+		var t1 := Vector3(b1.x * 0.4, 4.0, b1.z * 0.4)
+		for v in [b0, t0, b1, b1, t0, t1]:
+			st.set_color(bark)
+			st.add_vertex(v)
+	var height := 11.0
+	var tiers := 6
+	var needle := Color(0.06, 0.13, 0.08)
+	var under := Color(0.03, 0.07, 0.045)
+	var snow := Color(0.86, 0.9, 0.96)
+	var segs := 9
+	for t in tiers:
+		var f := float(t) / tiers
+		var top := height - f * (height - 2.4) * 0.92
+		var bottom := top - (height - 1.6) / tiers * 1.6
+		var radius := (height - bottom) * width * rng.randf_range(0.9, 1.1)
+		var tip := Vector3(0.0, top, 0.0)
+		var rim: Array[Vector3] = []
+		for k in segs:
+			var a := TAU * (k + rng.randf_range(-0.15, 0.15)) / segs + t * 0.7
+			var rr := radius * rng.randf_range(0.82, 1.08)
+			rim.append(Vector3(cos(a) * rr, bottom + rng.randf_range(-0.25, 0.2), sin(a) * rr))
+		var hub := Vector3(0.0, bottom + (top - bottom) * 0.35, 0.0)
+		for k in segs:
+			var a := rim[k]
+			var b := rim[(k + 1) % segs]
+			# Upper side: snow from the tip down, patchy toward the drooping edge.
+			var edge := snow.lerp(needle, rng.randf_range(0.25, 0.75))
+			st.set_color(snow)
+			st.add_vertex(tip)
+			st.set_color(edge)
+			st.add_vertex(b)
+			st.set_color(snow.lerp(needle, rng.randf_range(0.2, 0.7)))
+			st.add_vertex(a)
+			# Underside, up to the hub on the trunk.
+			st.set_color(under)
+			st.add_vertex(hub)
+			st.add_vertex(a)
+			st.add_vertex(b)
+	st.generate_normals()
+	return st.commit()
 
 
 ## A bleached dead tree: a crooked trunk splitting into a few bare branches.

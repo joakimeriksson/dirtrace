@@ -49,6 +49,7 @@ func _ready() -> void:
 	terrain.name = "Terrain"
 	add_child(terrain)
 	terrain.load_track(dir, track.info)
+	track.sample_surfaces(terrain)
 	_build_water()
 	scenery = Scenery.new()
 	scenery.name = "Scenery"
@@ -62,6 +63,11 @@ func _ready() -> void:
 	add_child(camera)
 	camera.set_target(player)
 	camera.current = true
+	var look: Dictionary = track.info.get("env", {})
+	if look.get("snowfall", 0.0) > 0.0:
+		var snow := Snowfall.new()
+		add_child(snow)
+		snow.setup(camera, float(look.snowfall))
 	hud = preload("res://scripts/hud.gd").new()
 	hud.name = "HUD"
 	add_child(hud)
@@ -523,6 +529,8 @@ static func _hit_sound(v: Vehicle, strength: float) -> String:
 			return "car_hit"
 		"rubber":
 			return "wheel_bounce"
+		"wood":
+			return "wall_hit" if strength > 0.3 else "body_thud"
 	# The ground: only a hard one is worth a sound, and it's the body rolling over.
 	return "rollover" if strength > 0.5 else ""
 

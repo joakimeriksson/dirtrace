@@ -15,7 +15,9 @@ extends Node3D
 ## How wet each surface is: in water and mud the dry tyre sound fades out for wet_tyres.toml.
 const WETNESS := {Vehicle.Surface.WATER: 1.0, Vehicle.Surface.MUD: 0.55}
 
-## Vehicle.Surface -> the tyre generator's `surface` input (water sounds like mud).
+## Vehicle.Surface -> the tyre generator's `surface` input (water sounds like mud). The tyre has
+## no snow of its own yet: packed snow crunches between gravel and sand, powder is a muffled
+## sand, ice is hard and smooth like rock.
 const SURFACE_INPUT := {
 	Vehicle.Surface.DIRT: 0.0,
 	Vehicle.Surface.GRAVEL: 0.25,
@@ -23,6 +25,9 @@ const SURFACE_INPUT := {
 	Vehicle.Surface.MUD: 0.75,
 	Vehicle.Surface.WATER: 0.75,
 	Vehicle.Surface.ROCK: 1.0,
+	Vehicle.Surface.SNOW: 0.4,
+	Vehicle.Surface.POWDER: 0.55,
+	Vehicle.Surface.ICE: 1.0,
 }
 
 var _engine: AudioStreamPlayer3D
