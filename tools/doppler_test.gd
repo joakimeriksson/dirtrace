@@ -8,7 +8,8 @@ extends Node3D
 ## DR_GODOT_DOPPLER=1 uses Godot's own Doppler tracking instead (player and camera), for comparison.
 ## DR_FIXED_PITCH=<ratio> holds pitch_scale there throughout: compare its still phase with a 1.0
 ## run to see whether the sound engine follows pitch_scale at all. DR_WOBBLE=<amount> swings it
-## around 1 all the time instead, as in a race. DR_GEN=tyre tests the tyre generator.
+## around 1 all the time instead, as in a race. DR_GEN=tyre tests the tyre generator
+## (on gravel, or DR_SNOW=<0..1> for its snow input).
 ##   godot --path . res://tools/doppler_test.tscn   ->  <DR_SHOTS>/doppler_<phase>.wav
 ## tools/doppler_measure.py reads them and prints the pitch shifts.
 
@@ -78,7 +79,7 @@ func _physics_process(delta: float) -> void:
 	if _phase >= PHASES.size():
 		return
 	if OS.get_environment("DR_GEN") == "tyre":
-		_pb.set_inputs({"speed": 0.7, "slip": 0.2, "load": 0.5, "surface": 0.25})
+		_pb.set_inputs({"speed": 0.7, "slip": 0.2, "load": 0.5, "surface": 0.25, "snow": float(OS.get_environment("DR_SNOW")) if OS.has_environment("DR_SNOW") else 0.0})
 	else:
 		_pb.set_inputs({"rpm": 0.45, "throttle": 0.6, "load": 0.5})
 	_t += delta

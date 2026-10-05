@@ -15,6 +15,7 @@ var _desert_player: AudioStreamPlayer
 var _canyon_player: AudioStreamPlayer
 var _crowd_player: AudioStreamPlayer
 var _enclosed := 0.0
+var _wind_db := -15.0
 var _last: AudioStreamPlayer
 
 
@@ -24,6 +25,8 @@ func setup(p_race: Race) -> void:
 		set_process(false)
 		return
 	_desert = _start("wind", "Blizzard" if race.terrain.snowy else "Desert", -15.0)
+	# Brusverk's reworked Blizzard is about 2.7 dB louder than the desert wind at the same strength.
+	_wind_db = -17.5 if race.terrain.snowy else -15.0
 	_desert_player = _last
 	_canyon = _start("wind", "Canyon", -80.0)
 	_canyon_player = _last
@@ -70,7 +73,7 @@ func _process(delta: float) -> void:
 	var airborne := 0.2 if not v.grounded else 0.0
 	if _desert:
 		_desert.set_inputs({"strength": 0.25 + 0.6 * speed + airborne, "gustiness": 0.6 if not v.grounded else 0.35})
-		_desert_player.volume_db = -15.0 + linear_to_db(maxf(1.0 - _enclosed * 0.85, 0.001))
+		_desert_player.volume_db = _wind_db + linear_to_db(maxf(1.0 - _enclosed * 0.85, 0.001))
 	if _canyon:
 		_canyon.set_inputs({"strength": 0.35 + 0.6 * speed, "gustiness": 0.5})
 		_canyon_player.volume_db = -14.0 + linear_to_db(maxf(_enclosed, 0.001))

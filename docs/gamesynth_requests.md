@@ -156,3 +156,15 @@ Brusverk 6dedf9f resamples continuous generators by `pitch_scale`. Measured in t
 - A constant or a wobbling ratio (±0.5% or ±3%) leaves level and tone unchanged within 0.3 dB, for both `piston` and `tyre`.
 - In race recordings, Doppler on and off overlap within the usual spread between races. Nothing
   sounded like aliasing.
+
+## Round 3 answered, 2026-10-06: snow, ice and Blizzard in the game
+
+Brusverk b01ee30. The tyre's new `snow` input is fed 0.33 / 0.67 / 1 for packed snow / powder /
+ice (`SNOW_INPUT` in `scripts/engine_audio.gd`), smoothed like `surface`. `surface` is held at
+its last bare-ground value on snow.
+
+Measured with the tyre at fixed inputs (speed 0.7, slip 0.2, load 0.5), compared with gravel:
+packed snow is 3 dB quieter, powder 2.6 dB and ice 10 dB. The game adds `SNOW_TRIM` (+3 / +2.6 / +6 dB) so that snow and powder
+sit level with gravel and ice stays 4 dB under. In a Frostbite race the Tyres bus has
+0.1 % of its energy at 2.5–5 kHz and no clicks. The Blizzard plays 2.5 dB lower than the desert
+wind to make up for its extra level.

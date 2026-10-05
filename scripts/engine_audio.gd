@@ -13,6 +13,15 @@ extends Node3D
 @export var master_db := -9.0
 @export var tyre_db := -12.0
 
+## Extra tyre level on snow (dB). At the same speed the tyre is quieter on snow than on gravel
+## (packed -3 dB, powder -2.6, ice -10, measured with tools/doppler_test DR_GEN=tyre): snow
+## and powder are brought up level with gravel; ice stays the hushed one, 4 dB under.
+const SNOW_TRIM := {
+	Vehicle.Surface.SNOW: 3.0,
+	Vehicle.Surface.POWDER: 2.6,
+	Vehicle.Surface.ICE: 6.0,
+}
+
 ## Doppler. Godot's own tracking never picked up the vehicles' motion (tools/doppler_test
 ## measured no shift at all), and the camera's would make every engine chirp at each cut, so the
 ## pitch comes from the vehicle's and the camera's velocities instead. Brusverk resamples
@@ -24,9 +33,8 @@ const DOPPLER_LIMIT := 4.0     ## semitones either way
 ## How wet each surface is: in water and mud the dry tyre sound fades out for wet_tyres.toml.
 const WETNESS := {Vehicle.Surface.WATER: 1.0, Vehicle.Surface.MUD: 0.55}
 
-## Vehicle.Surface -> the tyre generator's `surface` input (water sounds like mud). The tyre has
-## no snow of its own yet: packed snow crunches between gravel and sand, powder is a muffled
-## sand, ice is hard and smooth like rock.
+## Vehicle.Surface -> the tyre generator's `surface` input (water sounds like mud). Snow, powder
+## and ice aren't listed: they're the separate `snow` input below, which drowns `surface` out.
 const SURFACE_INPUT := {
 	Vehicle.Surface.DIRT: 0.0,
 	Vehicle.Surface.GRAVEL: 0.25,
@@ -34,8 +42,12 @@ const SURFACE_INPUT := {
 	Vehicle.Surface.MUD: 0.75,
 	Vehicle.Surface.WATER: 0.75,
 	Vehicle.Surface.ROCK: 1.0,
-	Vehicle.Surface.SNOW: 0.4,
-	Vehicle.Surface.POWDER: 0.55,
+}
+## Vehicle.Surface -> the tyre's `snow` input: 0 bare ground, 0.33 packed snow, 0.67 powder,
+## 1 ice (Brusverk's Round 3).
+const SNOW_INPUT := {
+	Vehicle.Surface.SNOW: 0.33,
+	Vehicle.Surface.POWDER: 0.67,
 	Vehicle.Surface.ICE: 1.0,
 }
 
@@ -48,6 +60,8 @@ var _wet_pb
 var _wetness := 0.0
 var _boost_env := 0.0
 var _surface := 0.0
+var _snow := 0.0
+var _snow_trim := 0.0
 var _weight := 0.5
 var _was_wet := false
 var _doppler := 1.0
@@ -161,7 +175,13 @@ func _process(delta: float) -> void:
 				load += float(w.load)
 				on_ground += 1
 		load = load / maxf(on_ground, 1) if on_ground > 0 else 0.0
-		_surface = lerpf(_surface, SURFACE_INPUT.get(v.surface, 0.0), minf(delta * 6.0, 1.0))
+		# On snow, `surface` keeps its last bare-ground value: it isn't heard, and it's ready for
+		# when the wheels come off the snow.
+		if not SNOW_INPUT.has(v.surface):
+			_surface = lerpf(_surface, SURFACE_INPUT.get(v.surface, 0.0), minf(delta * 6.0, 1.0))
+		_snow = lerpf(_snow, SNOW_INPUT.get(v.surface, 0.0), minf(delta * 6.0, 1.0))
+		_snow_trim = lerpf(_snow_trim, SNOW_TRIM.get(v.surface, 0.0), minf(delta * 6.0, 1.0))
+		_tyres.volume_db = tyre_db + _snow_trim
 		_wetness = lerpf(_wetness, WETNESS.get(v.surface, 0.0) if v.grounded else _wetness, minf(delta * 4.0, 1.0))
 		var dry := 1.0 - _wetness
 		_tyres_pb.set_inputs({
@@ -169,6 +189,7 @@ func _process(delta: float) -> void:
 			"slip": (v.slip if v.grounded else 0.0) * dry,
 			"load": clampf(_weight * 0.6 + 0.4 * load * 0.5, 0.0, 1.0),
 			"surface": _surface,
+			"snow": _snow,
 		})
 	if _wet_pb:
 		_wet_pb.set_inputs({
