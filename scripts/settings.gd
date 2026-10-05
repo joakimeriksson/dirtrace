@@ -104,9 +104,9 @@ func _ensure_engines_bus() -> void:
 	AudioServer.set_bus_send(index, "Master")
 
 
-## Tyre noise has its own bus with a steep low-pass: rolling and sliding on dirt should be a
-## dull roar under the engine, and whatever the generators do up top reads as hiss or crackle.
-const TYRE_CUTOFF_HZ := 1500.0
+## Tyre noise has its own bus with a low-pass. It was 1.5 kHz against the old, bright tyre;
+## Brusverk's retuned tyre carries its gravel grain at 0.8-2 kHz, so the cut is now well above that.
+const TYRE_CUTOFF_HZ := 4000.0
 
 
 func _ensure_tyres_bus() -> void:
