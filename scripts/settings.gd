@@ -103,6 +103,14 @@ func _ensure_engines_bus() -> void:
 	var index := AudioServer.bus_count - 1
 	AudioServer.set_bus_name(index, "Engines")
 	AudioServer.set_bus_send(index, "Master")
+	# Glue for the pack: one engine (yours, or a rival passing) sits under the threshold, but the
+	# whole field bunched at the start adds up to full scale and would hit the master limiter.
+	var glue := AudioEffectCompressor.new()
+	glue.threshold = -4.0
+	glue.ratio = 3.0
+	glue.attack_us = 5000.0
+	glue.release_ms = 150.0
+	AudioServer.add_bus_effect(index, glue)
 
 
 ## Tyre noise has its own bus with a low-pass. It was 1.5 kHz against the old, bright tyre;

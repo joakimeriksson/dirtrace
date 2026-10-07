@@ -804,6 +804,39 @@ def main():
         spot = beside(m, i, (m.w[i] / 2 + 8.0) * side_sign)
         if spot:
             props["banner" if rng.random() < 0.6 else "scrapwall"].append(spot)
+    # Spectator spots: knots of people (and their noise) at the jumps, crests, splashes and the
+    # tightest corners, on whichever side has no cliff, at least 160 m apart along the lap and
+    # clear of the festival. Each: [x, y, z, side, yaw, road x, road z].
+    spots = []
+    for f in spec.get("features", []):
+        if f["type"] in ("jump", "table", "drop", "crest", "water") and "at" in f:
+            spots.append(m.index(f["at"]))
+    by_corner = np.argsort(np.abs(m.curv))[::-1]
+    spots += [int(i) for i in by_corner[:900:30]]
+    spots += list(range(0, m.n, 97))   # and failing those, anywhere along the lap
+    fest_i = fest["index"] if fest else -10 ** 6
+    taken = []
+    props["spectators"] = []
+    for i in spots:
+        if len(props["spectators"]) >= T.get("spectator_spots", 6):
+            break
+        gap = lambda a, b: min(abs(a - b), m.n - abs(a - b))
+        if gap(i, fest_i) < 200 or any(gap(i, t) < 160 for t in taken):
+            continue
+        # Outside of a corner is where the cars run wide: prefer the inside there.
+        first = 1.0 if m.curv[i] > 0 else -1.0
+        placed = False
+        for side_sign in (first, -first):
+            if placed or (m.side_r[i] if side_sign > 0 else m.side_l[i]) != 0:
+                continue
+            for back in (12.0, 18.0):
+                spot = beside(m, i, (m.w[i] / 2 + back) * side_sign, reach=10.0)
+                if spot:
+                    spot[3] = side_sign
+                    props["spectators"].append(spot + [float(m.p[i, 0]), float(m.p[i, 2])])
+                    taken.append(i)
+                    placed = True
+                    break
     track["props"] = props
     with open(os.path.join(args.out, "track.json"), "w") as f:
         json.dump(track, f, separators=(",", ":"))

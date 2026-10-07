@@ -13,6 +13,18 @@ extends Node3D
 @export var master_db := -9.0
 @export var tyre_db := -12.0
 
+## Rivals' level by their distance from the camera, instead of Godot's falloff (6 dB per doubling
+## of distance, which buried a rival 30 m away 20 dB under your engine, measured with
+## tools/mix_test): full level out to RIVAL_NEAR metres, then RIVAL_FALLOFF dB per doubling, and
+## faded right out past RIVAL_GONE. RIVAL_LIFT sets one alongside about level with your engine,
+## which, 7 m from the chase camera, plays about 10 dB over its base level (+2 dB trim, +7.7 dB
+## from Godot's falloff; max_db caps the total, not the gain, so it doesn't bite).
+## Measured: a rival 5 m to the side -1 dB against you, 15 m -4, 30 m -7, 60 m -10, 120 m -14.
+const RIVAL_NEAR := 10.0
+const RIVAL_FALLOFF := 3.5
+const RIVAL_LIFT := 8.5
+const RIVAL_GONE := 300.0
+
 ## Extra tyre level on snow (dB). At the same speed the tyre is quieter on snow than on gravel
 ## (packed -3 dB, powder -2.6, ice -10, measured with tools/doppler_test DR_GEN=tyre): snow
 ## and powder are brought up level with gravel; ice stays the hushed one, 4 dB under.
@@ -65,6 +77,8 @@ var _snow_trim := 0.0
 var _weight := 0.5
 var _was_wet := false
 var _doppler := 1.0
+var _base_db := {}       ## player -> its level before distance and surface trims
+var _dist_db := 0.0      ## rivals: level for the distance from the camera
 var _no_doppler := OS.has_environment("DR_NO_DOPPLER")   ## for A/B recordings
 var _doppler_range := Vector2(1.0, 1.0)   ## lowest and highest pitch, for DR_DOPPLER_LOG
 @onready var vehicle: Vehicle = get_parent()
@@ -104,10 +118,18 @@ func _player(stream: AudioStream, db: float, bus := &"Engines") -> AudioStreamPl
 	p.stream = stream
 	p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	p.bus = bus if AudioServer.get_bus_index(bus) >= 0 else &"SFX"
-	p.unit_size = 10.0 if not vehicle.is_player else 18.0
+	# Your own engine: Godot's falloff, full level out to 18 m (it sits ~7 m from the chase
+	# camera). Rivals: their level is set each frame by rival_level.
+	if vehicle.is_player:
+		p.unit_size = 18.0
+	else:
+		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 	p.max_db = 3.0
 	p.max_distance = 450.0
-	p.volume_db = db
+	# DR_ENGINE_SOLO=player|rivals: hear only one side (for measuring the mix).
+	var solo := OS.get_environment("DR_ENGINE_SOLO")
+	_base_db[p] = -80.0 if solo != "" and (solo == "player") != vehicle.is_player else db
+	p.volume_db = _base_db[p]
 	add_child(p)
 	p.play()
 	return p
@@ -128,6 +150,18 @@ func _set_running(on: bool) -> void:
 		_engine_pb = null
 
 
+## A rival's level (dB) at `d` metres from the camera; see RIVAL_NEAR.
+static func rival_level(d: float) -> float:
+	var db := RIVAL_LIFT - RIVAL_FALLOFF * log(maxf(d, RIVAL_NEAR) / RIVAL_NEAR) / log(2.0)
+	return db - 40.0 * smoothstep(RIVAL_GONE * 0.6, RIVAL_GONE, d)
+
+
+func _set_level(p: AudioStreamPlayer3D, extra: float) -> void:
+	if p:
+		var base: float = _base_db[p]
+		p.volume_db = base if base <= -80.0 else base + extra + _dist_db
+
+
 ## Pitch ratio heard by a listener for a source: (c + listener speed toward the source) over
 ## (c - source speed toward the listener), exaggerated by DOPPLER_SCALE and limited.
 static func doppler_pitch(src_pos: Vector3, src_vel: Vector3, lis_pos: Vector3, lis_vel: Vector3, scale := DOPPLER_SCALE) -> float:
@@ -143,7 +177,11 @@ static func doppler_pitch(src_pos: Vector3, src_vel: Vector3, lis_pos: Vector3, 
 
 func _update_doppler(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
-	if cam == null or _no_doppler:
+	if cam == null:
+		return
+	if not vehicle.is_player:
+		_dist_db = rival_level(cam.global_position.distance_to(vehicle.global_position))
+	if _no_doppler:
 		return
 	var lis_vel := (cam as ChaseCamera).velocity if cam is ChaseCamera else Vector3.ZERO
 	var want := doppler_pitch(vehicle.global_position, vehicle.linear_velocity, cam.global_position, lis_vel, float(Settings.get_value("audio/doppler")))
@@ -156,6 +194,10 @@ func _update_doppler(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_update_doppler(delta)
+	_set_level(_engine, 0.0)
+	_set_level(_wet, 0.0)
+	if _tyres and not _tyres_pb:
+		_set_level(_tyres, _snow_trim)
 	var v := vehicle
 	_boost_env = lerpf(_boost_env, 1.0 if v.boosting else 0.0, minf(delta * 6.0, 1.0))
 	if _engine_pb:
@@ -181,7 +223,7 @@ func _process(delta: float) -> void:
 			_surface = lerpf(_surface, SURFACE_INPUT.get(v.surface, 0.0), minf(delta * 6.0, 1.0))
 		_snow = lerpf(_snow, SNOW_INPUT.get(v.surface, 0.0), minf(delta * 6.0, 1.0))
 		_snow_trim = lerpf(_snow_trim, SNOW_TRIM.get(v.surface, 0.0), minf(delta * 6.0, 1.0))
-		_tyres.volume_db = tyre_db + _snow_trim
+		_set_level(_tyres, _snow_trim)
 		_wetness = lerpf(_wetness, WETNESS.get(v.surface, 0.0) if v.grounded else _wetness, minf(delta * 4.0, 1.0))
 		var dry := 1.0 - _wetness
 		_tyres_pb.set_inputs({

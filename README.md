@@ -91,6 +91,8 @@ Files named `race_*` play during races and on the title screen.
 - `DR_GARAGE=1`: open straight into the garage.
 - `DR_DIFFICULTY=easy|normal|hard`: override the difficulty setting.
 - `DR_DOPPLER_LOG=1`: print each vehicle's lowest and highest Doppler shift at exit; `DR_NO_DOPPLER=1` turns Doppler off (A/B recordings).
+- `DR_ENGINE_SOLO=player|rivals`: hear only your engine or only the rivals' (for measuring the mix). `tools/mix_test.tscn` + `tools/mix_measure.py` measure a rival's level against yours by distance.
+- `DR_SFX_LOG=1` also prints when roadside sounds (crowds, generators) switch on and off.
 - `DR_PLAYER_SKILL=<0..1>`: with `DR_AUTOPILOT`, how fast the autopilot drives (a stand-in for a human; prints where it finished).
 - `godot --headless --path . res://tools/drive_test.tscn`: physics on flat ground.
 - `DR_SHOTS=<dir> godot --path . res://tools/still_test.tscn` then `python3 tools/still_diff.py <dir>`: what moves when nothing should (creeping vehicles, swimming terrain).

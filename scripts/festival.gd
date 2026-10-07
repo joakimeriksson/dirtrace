@@ -32,6 +32,8 @@ var rng := RandomNumberGenerator.new()
 var _kit: Kit
 var _body: StaticBody3D
 var _people: Array = []      ## [Transform3D, Color(shirt, random), calm]
+var _pocket_people: Array = []   ## per spectator spot out on the course, a list like _people
+var _pocket_spots: Array = []    ## [Vector3]
 var _flags: Array = []       ## [Transform3D, Color(colour, random)]
 var _crowd_mat: ShaderMaterial
 var _beams: Array = []       ## [pivot, phase, speed]
@@ -178,15 +180,19 @@ func build(p_race) -> void:
 	_bunting(-62.0)
 	_bunting(62.0)
 	_fires()
+	_pockets()
 	var mi := MeshInstance3D.new()
 	mi.name = "Structures"
 	mi.mesh = _kit.commit()
 	mi.visibility_range_end = 1500.0
 	add_child(mi)
-	_spawn_crowd()
+	_spawn_crowd(_people, "Crowd")
+	for i in _pocket_people.size():
+		_spawn_crowd(_pocket_people[i], "Spot%d_" % i)
 	_spawn_flags()
 	_build_balloon(-side)
 	_flares()
+	_sounds(side)
 
 
 # --- where things go ---------------------------------------------------------------
@@ -565,6 +571,65 @@ func _light_tower(o: Vector3) -> void:
 			_kit.box("lamp", Transform3D(Basis(), o + Vector3((i - 1) * 0.8, 13.2 + j * 0.6, -0.27)), Vector3(0.6, 0.42, 0.1))
 
 
+## Spectator spots out on the course (placed by the baker at jumps, splashes and tight
+## corners): a fence, a parked truck behind and a knot of people watching the road.
+func _pockets() -> void:
+	for spot in track.props.get("spectators", []):
+		var c := Vector3(spot[0], terrain.height_at(spot[0], spot[2]), spot[2])
+		var toward := Vector3(spot[5] - spot[0], 0.0, spot[6] - spot[2]).normalized()
+		var along := toward.cross(Vector3.UP).normalized()
+		var mid := c + toward * 4.0
+		var x := -9.0
+		while x < 9.0:
+			var a := mid + along * x
+			var b := mid + along * (x + 2.4)
+			a.y = terrain.height_at(a.x, a.z) + 0.62
+			b.y = terrain.height_at(b.x, b.z) + 0.62
+			var tilt := Basis(Vector3.FORWARD, rng.randf_range(-0.06, 0.06))
+			_kit.box("iron", Transform3D(Basis.looking_at((b - a).normalized(), Vector3.UP) * tilt, (a + b) * 0.5), Vector3(0.07, 1.3, a.distance_to(b) + 0.05))
+			_kit.tube("pole", b - Vector3.UP * 0.8, b + Vector3.UP * 0.9, 0.05)
+			x += 2.4
+		var fence_y := terrain.height_at(mid.x, mid.z)
+		_collider(Transform3D(Basis.looking_at(along, Vector3.UP), Vector3(mid.x, fence_y + 0.8, mid.z)), Vector3(0.5, 1.6, 18.4))
+		var people := []
+		var festival_people := _people
+		_people = people
+		for k in 28:
+			var p := c + along * rng.randf_range(-8.0, 8.0) + toward * (2.6 - pow(rng.randf(), 1.4) * 5.0)
+			p.y = terrain.height_at(p.x, p.z)
+			_person(p, toward + along * rng.randf_range(-0.5, 0.5), 0.4)
+		_people = festival_people
+		_pocket_people.append(people)
+		var back := c - toward * 8.0
+		back.y = terrain.height_at(back.x, back.z)
+		_truck(back, Basis.looking_at(along, Vector3.UP), rng.randi() % 3)
+		_pocket_spots.append(c)
+
+
+## The festival's noise, placed where it comes from so it pans and swoops (Doppler) as you go
+## by: the grandstands and the crowd at the line, a diesel generator at two of the light towers,
+## and each spectator spot out on the course. Only in a race, not behind the title screen.
+func _sounds(side: float) -> void:
+	if not (race is Race):
+		return
+	for s in [[_at(-50.0, -(half + 14.0), 3.0), 0.8, -12.0], [_at(-50.0, half + 14.0, 3.0), 0.8, -12.0],
+			[_at(45.0, -side * (half + 14.0), 3.0), 0.8, -12.0], [_at(12.0, side * (half + 5.0), 1.5), 0.6, -15.0]]:
+		_add_sound(RoadsideSound.make(race, s[0], "crowd", "Festival", s[2], 14.0, 260.0), s[1])
+	for p in _pocket_spots:
+		_add_sound(RoadsideSound.make(race, p + Vector3.UP * 1.5, "crowd", "Festival", -12.0, 10.0, 200.0), 0.35)
+	for g in [_at(-88.0, side * (half + 21.0), 1.0), _at(88.0, -side * (half + 21.0), 1.0)]:
+		var gen := RoadsideSound.make(race, g, "piston", "Diesel six", -16.0, 8.0, 160.0)
+		if gen:
+			gen.rpm = 0.22
+			add_child(gen)
+
+
+func _add_sound(s: RoadsideSound, size: float) -> void:
+	if s:
+		s.size = size
+		add_child(s)
+
+
 ## Feather flags along both fences.
 func _flag_rows(_stage_side: float) -> void:
 	for side: float in [-1.0, 1.0]:
@@ -737,9 +802,9 @@ func _person_mesh(pose: int, head: int) -> ArrayMesh:
 	return k.commit()
 
 
-func _spawn_crowd() -> void:
+func _spawn_crowd(people: Array, label: String) -> void:
 	var groups := {}   # Vector2i(pose, head) -> people
-	for p in _people:
+	for p in people:
 		var roll := rng.randf() + float(p[2]) * 0.5
 		var pose := 0 if roll < 0.3 else (1 if roll < 0.6 else (3 if roll < 0.72 else 2))
 		var head := rng.randi() % 3
@@ -755,7 +820,7 @@ func _spawn_crowd() -> void:
 			mm.set_instance_transform(i, list[i][0])
 			mm.set_instance_custom_data(i, list[i][1])
 		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "Crowd%d_%d" % [key.x, key.y]
+		mmi.name = "%s%d_%d" % [label, key.x, key.y]
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.visibility_range_end = 600.0

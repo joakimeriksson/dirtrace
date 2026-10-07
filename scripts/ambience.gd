@@ -1,19 +1,16 @@
 extends Node
 
 ## The air around the player, from Brusverk: open desert wind (a blizzard on a snow track) that
-## rises with speed, a howling
-## canyon wind that takes over when walls close in on both sides, and the festival crowd with
-## its air horns around the start line. Does nothing without the extension.
+## rises with speed, and a howling canyon wind that takes over when walls close in on both
+## sides. (The crowds are placed in the world by the festival, as RoadsideSounds.) Does
+## nothing without the extension.
 
-const CROWD_REACH := 260.0    ## metres from the start line where the crowd fades out
 
 var race: Race
 var _desert
 var _canyon
-var _crowd
 var _desert_player: AudioStreamPlayer
 var _canyon_player: AudioStreamPlayer
-var _crowd_player: AudioStreamPlayer
 var _enclosed := 0.0
 var _wind_db := -15.0
 var _last: AudioStreamPlayer
@@ -30,8 +27,6 @@ func setup(p_race: Race) -> void:
 	_desert_player = _last
 	_canyon = _start("wind", "Canyon", -80.0)
 	_canyon_player = _last
-	_crowd = _start("crowd", "Festival", -80.0)
-	_crowd_player = _last
 
 
 func _start(generator: String, preset: String, db: float):
@@ -77,12 +72,6 @@ func _process(delta: float) -> void:
 	if _canyon:
 		_canyon.set_inputs({"strength": 0.35 + 0.6 * speed, "gustiness": 0.5})
 		_canyon_player.volume_db = -14.0 + linear_to_db(maxf(_enclosed, 0.001))
-	if _crowd:
-		var start: Vector3 = race.track.main.points[0]
-		var near := clampf(1.0 - p.distance_to(start) / CROWD_REACH, 0.0, 1.0)
-		var excited := 1.0 if not race.started or race.over else 0.6
-		_crowd.set_inputs({"size": 0.8, "excitement": excited})
-		_crowd_player.volume_db = -18.0 + linear_to_db(maxf(near * near, 0.001))
 
 
 func _exit_tree() -> void:
