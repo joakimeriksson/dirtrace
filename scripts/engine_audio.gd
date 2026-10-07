@@ -130,14 +130,14 @@ func _set_running(on: bool) -> void:
 
 ## Pitch ratio heard by a listener for a source: (c + listener speed toward the source) over
 ## (c - source speed toward the listener), exaggerated by DOPPLER_SCALE and limited.
-static func doppler_pitch(src_pos: Vector3, src_vel: Vector3, lis_pos: Vector3, lis_vel: Vector3) -> float:
+static func doppler_pitch(src_pos: Vector3, src_vel: Vector3, lis_pos: Vector3, lis_vel: Vector3, scale := DOPPLER_SCALE) -> float:
 	var to_lis := lis_pos - src_pos
 	var d := to_lis.length()
 	if d < 0.5:
 		return 1.0
 	var dir := to_lis / d
 	var ratio := (SPEED_OF_SOUND - lis_vel.dot(dir)) / (SPEED_OF_SOUND - src_vel.dot(dir))
-	var semis := clampf(12.0 * log(ratio) / log(2.0) * DOPPLER_SCALE, -DOPPLER_LIMIT, DOPPLER_LIMIT)
+	var semis := clampf(12.0 * log(ratio) / log(2.0) * scale, -DOPPLER_LIMIT, DOPPLER_LIMIT)
 	return pow(2.0, semis / 12.0)
 
 

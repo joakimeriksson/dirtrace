@@ -5,6 +5,9 @@ extends Node3D
 ##   still   engine 15 m in front of a still camera (the reference pitch)
 ##   pass    camera still, engine drives past 15 m away at SPEED
 ##   follow  camera follows 10 m behind the engine at SPEED, like the chase cam on your own car
+## DR_SCENE=overtake makes the pass a race overtake instead: you (the camera) at 30 m/s, the
+## rival at 40 m/s, 5 m to the side, from 40 m behind to 40 m ahead. DR_DOPPLER_SCALE=<x>
+## sets the exaggeration (0 is no Doppler, 1 is real life; the game uses 1.5).
 ## DR_GODOT_DOPPLER=1 uses Godot's own Doppler tracking instead (player and camera), for comparison.
 ## DR_FIXED_PITCH=<ratio> holds pitch_scale there throughout: compare its still phase with a 1.0
 ## run to see whether the sound engine follows pitch_scale at all. DR_WOBBLE=<amount> swings it
@@ -27,6 +30,15 @@ var _out := ""
 var _recording := false
 var _player: AudioStreamPlayer3D
 var _godot := OS.get_environment("DR_GODOT_DOPPLER") == "1"
+var _overtake := OS.get_environment("DR_SCENE") == "overtake"
+var _scale := float(OS.get_environment("DR_DOPPLER_SCALE")) if OS.has_environment("DR_DOPPLER_SCALE") else EngineAudio.DOPPLER_SCALE
+
+
+## This phase's length: an overtake takes 8 s (10 m/s faster, 80 m to cover).
+func _dur() -> float:
+	if PHASES[_phase][0] == "pass" and _overtake:
+		return 8.0
+	return PHASES[_phase][1]
 
 
 func _ready() -> void:
@@ -92,9 +104,18 @@ func _physics_process(delta: float) -> void:
 			_cam.global_position = Vector3.ZERO
 			_src.global_position = Vector3(0, 0, -15)
 		"pass":
-			_cam.global_position = Vector3.ZERO
-			_src.global_position = Vector3(-SPEED * PHASES[_phase][1] * 0.5 + SPEED * run, 0, -15)
-			src_vel = Vector3(SPEED, 0, 0)
+			if _overtake:
+				# Driving along -z: you at 30 m/s with the camera 6 m behind and 2.5 m up, the
+				# rival at 40 m/s in the next lane.
+				var you := Vector3(0, 0, -30.0 * run)
+				_cam.global_position = you + Vector3(0, 2.5, 6)
+				cam_vel = Vector3(0, 0, -30.0)
+				_src.global_position = Vector3(5, 0, 40.0 - 40.0 * run)
+				src_vel = Vector3(0, 0, -40.0)
+			else:
+				_cam.global_position = Vector3.ZERO
+				_src.global_position = Vector3(-SPEED * _dur() * 0.5 + SPEED * run, 0, -15)
+				src_vel = Vector3(SPEED, 0, 0)
 		"follow":
 			var p := Vector3(0, 0, -SPEED * run)
 			_cam.global_position = p
@@ -107,10 +128,10 @@ func _physics_process(delta: float) -> void:
 	elif OS.has_environment("DR_FIXED_PITCH"):
 		_player.pitch_scale = float(OS.get_environment("DR_FIXED_PITCH"))
 	elif not _godot:
-		_player.pitch_scale = EngineAudio.doppler_pitch(_src.global_position, src_vel, _cam.global_position, cam_vel)
+		_player.pitch_scale = EngineAudio.doppler_pitch(_src.global_position, src_vel, _cam.global_position, cam_vel, _scale)
 	_cam.look_at(_cam.global_position + Vector3.FORWARD, Vector3.UP)
 	if run >= 0.0 and not _recording:
 		_rec.set_recording_active(true)
 		_recording = true
-	if _t >= SETTLE + PHASES[_phase][1]:
+	if _t >= SETTLE + _dur():
 		_next()
