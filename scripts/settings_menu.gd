@@ -25,6 +25,7 @@ static func _layout() -> Array:
 			["Music", "audio/music", "volume"],
 			["Effects and crowd", "audio/effects", "volume"],
 			["Engines and tyres", "audio/engines", "volume"],
+			["Doppler on passing cars", "audio/doppler", "choice", [["Off", 0.0], ["Real", 1.0], ["Normal", 1.5], ["Strong", 2.5], ["Arcade", 4.0]]],
 		]],
 		["VIDEO", [
 			["Fullscreen", "video/fullscreen", "toggle"],

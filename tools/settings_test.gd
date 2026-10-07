@@ -57,8 +57,8 @@ func _process(_d: float) -> void:
 		3: _press("ui_left")      # music 80% -> 75%
 		4: _press("ui_left")      # -> 70%
 		5:
-			for i in 4:
-				_press("ui_down")  # music -> effects -> engines -> fullscreen -> render quality
+			for i in 5:
+				_press("ui_down")  # music -> effects -> engines -> doppler -> fullscreen -> render quality
 		6: _press("ui_right")     # quality Auto -> Performance
 		7:
 			_press("ui_down")      # -> shadows

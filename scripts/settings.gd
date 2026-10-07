@@ -13,6 +13,7 @@ const DEFAULTS := {
 	"audio/music": 0.8,
 	"audio/effects": 0.8,
 	"audio/engines": 0.8,
+	"audio/doppler": 1.5,       # Doppler on passing cars: 0 off, 1 real life, more is exaggerated
 	"video/fullscreen": false,
 	"video/quality": -1,        # -1 = leave the project's render scale alone
 	"video/shadows": 2,         # 0 off, 1 low (two cascades, 200 m), 2 high (four, 450 m)

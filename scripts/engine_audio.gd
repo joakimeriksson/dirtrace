@@ -27,7 +27,7 @@ const SNOW_TRIM := {
 ## pitch comes from the vehicle's and the camera's velocities instead. Brusverk resamples
 ## continuous generators by pitch_scale (since its Round 4), shifting the whole sound.
 const SPEED_OF_SOUND := 343.0
-const DOPPLER_SCALE := 1.5     ## a little more than real, so a rival 10 m/s faster is heard going by
+const DOPPLER_SCALE := 1.5     ## the default strength; the game uses the "audio/doppler" setting
 const DOPPLER_LIMIT := 4.0     ## semitones either way
 
 ## How wet each surface is: in water and mud the dry tyre sound fades out for wet_tyres.toml.
@@ -146,7 +146,7 @@ func _update_doppler(delta: float) -> void:
 	if cam == null or _no_doppler:
 		return
 	var lis_vel := (cam as ChaseCamera).velocity if cam is ChaseCamera else Vector3.ZERO
-	var want := doppler_pitch(vehicle.global_position, vehicle.linear_velocity, cam.global_position, lis_vel)
+	var want := doppler_pitch(vehicle.global_position, vehicle.linear_velocity, cam.global_position, lis_vel, float(Settings.get_value("audio/doppler")))
 	_doppler = lerpf(_doppler, want, 1.0 - exp(-12.0 * delta))
 	for p in [_engine, _tyres, _wet]:
 		if p:
