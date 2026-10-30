@@ -38,16 +38,16 @@ const BUGGY := {
 	## level trim in dB. `piston` is gamesynth's physical engine model (firing order into two
 	## exhaust banks, pipes as resonators); the trims match each preset to the loudness of the
 	## `combustion` preset it replaced.
-	"engine": ["piston", "Blown V8", {}, -1.0],
+	"engine": ["piston", "Blown V8", {"engine/closed_quiet_db": 6.0}, -1.0],   # blown drag V8; quieter off the throttle, so flat out hits harder
 	"gears": 5,
 	"paint": Color(0.1, 0.3, 0.45),
 }
 
 const RIG := {
 	"id": "rig",
-	"name": "IRON MAW",
-	"class": "War Rig",
-	"blurb": "Armoured blown-V8 truck. Slow off the line, unstoppable once rolling. Shoves everything.",
+	"name": "DUNE HAULER",
+	"class": "Big Rig",
+	"blurb": "Big-diesel desert-race truck. Slow off the line, unstoppable once rolling. Shoves everything.",
 	"model": "res://models/vehicles/rig.glb",
 	"mass": 2600.0,
 	"box": Vector3(2.3, 1.3, 4.9),
@@ -75,9 +75,9 @@ const RIG := {
 	"steer_fast": 0.12,
 	"air_control": 0.8,
 	"crash_dv": 32.0,
-	"engine": ["piston", "War rig V8", {}, 5.0],   # a huge diesel V8 on open stacks, turbo and engine brake
+	"engine": ["piston", "War rig V8", {"turbo/level": 0.45, "turbo/hz": 5500.0, "turbo/blowoff": 0.9}, 4.5],   # a huge diesel V8 on open stacks, engine brake; turbo whistle pitched up above the clatter
 	"gears": 6,
-	"paint": Color(0.27, 0.3, 0.17),
+	"paint": Color(0.85, 0.36, 0.08),
 }
 
 const BIKE := {
@@ -128,7 +128,14 @@ const BIKE := {
 	## spins up from every bump; a bike and rider resist that far more than a thin box does.
 	"inertia_box": Vector3(1.6, 1.2, 2.4),
 	"lean_max": 0.75,    ## radians of lean in a fast turn
-	"engine": ["piston", "Thumper", {"engine/rev_limiter": 1.0}, 5.5],   # a big four-stroke single
+	# A two-stroke MX single (fitted by eye to a Honda CR85 recording): fires every turn, a short
+	# ringing expansion-chamber pipe, no valvetrain, pops on the overrun.
+	"engine": ["piston", "Thumper", {
+		"engine/cycle": 1.0, "engine/idle_rpm": 1000.0, "engine/max_rpm": 11000.0, "engine/rev_limiter": 0.6, "engine/roughness": 0.6,
+		"pulse/degrees": 40.0, "pulse/turbulence": 1.0, "pulse/steepening": 0.5,
+		"exhaust/header_m": 0.25, "exhaust/length_m": 0.6, "exhaust/resonance": 0.85, "exhaust/muffling": 0.12, "exhaust/drive": 0.5, "exhaust/overrun_burble": 0.6,
+		"intake/level": 0.5, "intake/hz": 900.0, "mechanical/valvetrain": 0.0, "mechanical/block": 0.2,
+	}, -5.1],
 	"gears": 5,
 	"paint": Color(0.7, 0.1, 0.08),
 }
@@ -165,7 +172,12 @@ const ATV := {
 	## Rotational inertia as if it were a box this big: a rider and a short wheelbase on a
 	## 330 kg body would otherwise spin round from every slide.
 	"inertia_box": Vector3(1.7, 1.3, 2.7),
-	"engine": ["piston", "V-twin", {}, 4.3],
+	# A sport-quad V-twin: the twin's uneven beat, revving higher, open and raspy, pops on the lift.
+	"engine": ["piston", "V-twin", {
+		"engine/idle_rpm": 1100.0, "engine/max_rpm": 8000.0, "engine/rev_limiter": 0.7,
+		"exhaust/muffling": 0.04, "exhaust/drive": 0.5, "exhaust/overrun_burble": 0.8, "exhaust/backfire": 0.5,
+		"pulse/steepening": 0.6, "pulse/turbulence": 0.9, "intake/level": 0.7, "intake/hz": 420.0,
+	}, 3.0],
 	"gears": 5,
 	"paint": Color(0.85, 0.62, 0.12),
 	## Grip and rolling drag per surface (dirt, gravel, sand, mud, rock, water, snow, powder,
@@ -202,7 +214,12 @@ const RALLY := {
 	"steer_fast": 0.12,
 	"air_control": 1.1,
 	"crash_dv": 24.0,
-	"engine": ["piston", "Boxer rumble", {}, 2.2],
+	# Turbo boxer rally car: the boxer burble, a turbo whistle up high (out of the 2-5 kHz band)
+	# with blow-off, and anti-lag crackle and bangs on the lift.
+	"engine": ["piston", "Boxer rumble", {
+		"turbo/level": 0.5, "turbo/hz": 7500.0, "turbo/lag_s": 0.6, "turbo/blowoff": 0.9,
+		"exhaust/backfire": 1.0, "exhaust/overrun_burble": 1.0, "exhaust/muffling": 0.2, "exhaust/drive": 0.5,
+	}, 0.3],
 	"gears": 6,
 	"paint": Color(0.88, 0.85, 0.78),
 	## Studded rally tyres bite on snow and ice; low, so it ploughs in powder.
@@ -239,9 +256,9 @@ const PLUGGER := {
 	"steer_fast": 0.12,
 	"air_control": 0.7,
 	"crash_dv": 34.0,
-	"engine": ["piston", "Muscle V8", {}, 1.5],
+	"engine": ["piston", "Muscle V8", {"engine/closed_quiet_db": 6.0, "exhaust/closed_dark": 0.3}, 1.8],   # big-cam V8; quieter and darker off the throttle, like a real one
 	"gears": 4,
-	"paint": Color(0.3, 0.42, 0.22),
+	"paint": Color(0.42, 0.66, 0.1),
 	"surface_grip": [1.0, 1.0, 1.2, 1.45, 0.95, 1.4, 1.05, 1.35, 0.95],
 	"surface_drag": [1.0, 1.0, 0.5, 0.3, 1.0, 0.4, 1.0, 0.35, 1.0],
 }

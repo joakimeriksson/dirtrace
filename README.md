@@ -1,7 +1,7 @@
 # Dirtrace
 
 Mad-Max-style off-road racing in the desert mountains, in the spirit of Motorstorm: buggies,
-rally cars, quads, dirt bikes, mud pluggers and armoured war rigs in one pack, on a wide dirt track with a canyon, a gully jump,
+rally cars, quads, dirt bikes, mud pluggers and big diesel rigs in one pack, on a wide dirt track with a canyon, a gully jump,
 a split route and a mud crossing. Godot 4.7, GDScript.
 
 ## Run

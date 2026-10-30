@@ -4,11 +4,14 @@ Conventions: metres, Z up, the vehicle faces +Y (glTF export turns that into God
 ground at Z = 0. Wheels are separate objects named wheel_* with their origin at the hub;
 anything under rider_* or fx_* is ignored by the game's chassis collider.
 
-Materials are named by role (paint, metal, rust, rubber, chrome, glass, dark, leather, cloth,
-skin, lamp, bone); the game swaps them for its own textured materials by name, so the colours
-here are only for previews.
+Materials are named by role (paint, accent, metal, rust, rubber, chrome, alloy, gunmetal,
+glass, dark, plastic, white, black, gold, leather, cloth, skin, lamp, taillamp, amber, bone); the
+game swaps them for its own materials by name (scripts/vehicle_materials.gd), so the colours here
+are only for previews. `paint` is the racer's colour and `accent` a contrasting livery colour
+the game derives from it.
 """
 import math
+import os
 
 import bmesh
 import bpy
@@ -27,7 +30,17 @@ ROLES = {
     "skin": ((0.55, 0.38, 0.28, 1), 0.0, 0.6),
     "lamp": ((1.0, 0.85, 0.5, 1), 0.0, 0.3),
     "bone": ((0.85, 0.8, 0.68, 1), 0.0, 0.6),
+    "accent": ((0.9, 0.75, 0.1, 1), 0.2, 0.45),
+    "white": ((0.86, 0.85, 0.82, 1), 0.0, 0.4),
+    "black": ((0.025, 0.025, 0.028, 1), 0.0, 0.45),
+    "plastic": ((0.05, 0.05, 0.055, 1), 0.0, 0.6),
+    "alloy": ((0.78, 0.78, 0.8, 1), 1.0, 0.32),
+    "gunmetal": ((0.12, 0.12, 0.13, 1), 0.9, 0.4),
+    "gold": ((0.85, 0.6, 0.2, 1), 1.0, 0.3),
+    "taillamp": ((1.0, 0.08, 0.04, 1), 0.0, 0.3),
+    "amber": ((1.0, 0.55, 0.05, 1), 0.0, 0.3),
 }
+EMISSIVE = ("lamp", "taillamp", "amber")
 
 
 def reset():
@@ -39,7 +52,7 @@ def reset():
         bsdf.inputs["Base Color"].default_value = col
         bsdf.inputs["Metallic"].default_value = metal
         bsdf.inputs["Roughness"].default_value = rough
-        if role == "lamp":
+        if role in EMISSIVE:
             bsdf.inputs["Emission Color"].default_value = col
             bsdf.inputs["Emission Strength"].default_value = 4.0
 
@@ -64,27 +77,29 @@ def mesh_obj(name, bm, role, parent=None, loc=(0, 0, 0), smooth_angle=None):
     obj.location = loc
     _link(obj, parent)
     if smooth_angle is not None:
-        for p in me.polygons:
-            p.use_smooth = True
-        try:
-            obj.modifiers.new("Smooth", "SMOOTH_BY_ANGLE")
-        except Exception:
-            pass
+        smooth_by_angle(me, smooth_angle)
     return obj
 
 
-def bevel(obj, width=0.02, segments=2, angle=40):
-    m = obj.modifiers.new("Bevel", "BEVEL")
-    m.width = width
-    m.segments = segments
-    m.limit_method = "ANGLE"
-    m.angle_limit = math.radians(angle)
-    m.harden_normals = False
-    return obj
+def smooth_by_angle(me, angle):
+    """Smooth shading with hard edges past `angle` degrees (caps stay flat, sides round)."""
+    for p in me.polygons:
+        p.use_smooth = True
+    me.set_sharp_from_angle(angle=math.radians(angle))
 
 
-def box(name, size, loc, role="paint", rot=(0, 0, 0), parent=None, bev=0.02, taper=None):
-    """A bevelled box. `taper` (x, y) scales the top face, for wedges and sloped armour."""
+def bm_bevel(bm, width, segments=2, angle=40):
+    """Bevel the edges sharper than `angle` degrees in place (before shading by angle)."""
+    if not width:
+        return
+    edges = [e for e in bm.edges if e.is_manifold and e.calc_face_angle(0.0) > math.radians(angle)]
+    if edges:
+        bmesh.ops.bevel(bm, geom=edges, offset=width, offset_type="OFFSET", segments=segments,
+                        profile=0.5, affect="EDGES", clamp_overlap=True)
+
+
+def box(name, size, loc, role="paint", rot=(0, 0, 0), parent=None, bev=0.02, taper=None, seg=2):
+    """A bevelled box. `taper` (x, y) scales the top face, for wedges and sloped panels."""
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     for v in bm.verts:
@@ -92,11 +107,11 @@ def box(name, size, loc, role="paint", rot=(0, 0, 0), parent=None, bev=0.02, tap
         if taper and v.co.z > 0:
             v.co.x *= taper[0]
             v.co.y *= taper[1]
-    obj = mesh_obj(name, bm, role, parent)
+    if bev:
+        bm_bevel(bm, min(bev, min(size) * 0.45), seg)
+    obj = mesh_obj(name, bm, role, parent, smooth_angle=35 if bev else None)
     obj.location = loc
     obj.rotation_euler = Euler(rot)
-    if bev:
-        bevel(obj, bev, 2)
     return obj
 
 
@@ -104,11 +119,11 @@ def cyl(name, radius, depth, loc, role="metal", rot=(0, 0, 0), parent=None, vert
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=verts, radius1=radius,
                           radius2=radius if r2 is None else r2, depth=depth)
+    if bev:
+        bm_bevel(bm, min(bev, depth * 0.45, radius * 0.45), 1, 50)
     obj = mesh_obj(name, bm, role, parent, smooth_angle=30)
     obj.location = loc
     obj.rotation_euler = Euler(rot)
-    if bev:
-        bevel(obj, bev, 1, 50)
     return obj
 
 
@@ -124,12 +139,12 @@ def tube(name, p0, p1, radius=0.035, role="metal", parent=None, verts=10):
     return obj
 
 
-def bent_tube(name, points, radius=0.035, role="metal", parent=None, verts=10):
+def bent_tube(name, points, radius=0.035, role="metal", parent=None, verts=10, res=3, smooth=False):
     """A pipe through several points (exhausts, cages with bends) as one mesh via a curve."""
     cu = bpy.data.curves.new(name + "_curve", "CURVE")
     cu.dimensions = "3D"
     cu.bevel_depth = radius
-    cu.bevel_resolution = 3
+    cu.bevel_resolution = res
     cu.use_fill_caps = True
     sp = cu.splines.new("POLY")
     sp.points.add(len(points) - 1)
@@ -145,48 +160,12 @@ def bent_tube(name, points, radius=0.035, role="metal", parent=None, verts=10):
     obj = bpy.context.view_layer.objects.active
     obj.name = name
     obj.select_set(False)
+    if smooth:
+        for p in obj.data.polygons:
+            p.use_smooth = True
     if parent is not None:
         obj.parent = parent
     return obj
-
-
-def cone(name, r, depth, loc, rot=(0, 0, 0), role="chrome", parent=None):
-    bm = bmesh.new()
-    bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=r, radius2=0.0, depth=depth)
-    obj = mesh_obj(name, bm, role, parent)
-    obj.location = loc
-    obj.rotation_euler = Euler(rot)
-    return obj
-
-
-def spike(name, base, tip, r=0.04, role="chrome", parent=None):
-    base, tip = Vector(base), Vector(tip)
-    d = tip - base
-    bm = bmesh.new()
-    bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=r, radius2=0.002, depth=d.length)
-    obj = mesh_obj(name, bm, role, parent)
-    obj.location = (base + tip) / 2
-    obj.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
-    return obj
-
-
-def bolts(name, origin, axis_u, axis_v, nu, nv, spacing_u, spacing_v, normal, r=0.018, role="chrome", parent=None):
-    """A grid of bolt heads on a plate: rows along axis_u, columns along axis_v."""
-    objs = []
-    o = Vector(origin)
-    u = Vector(axis_u).normalized()
-    v = Vector(axis_v).normalized()
-    n = Vector(normal).normalized()
-    for i in range(nu):
-        for j in range(nv):
-            p = o + u * (i - (nu - 1) / 2) * spacing_u + v * (j - (nv - 1) / 2) * spacing_v + n * 0.005
-            bm = bmesh.new()
-            bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=r, radius2=r * 0.7, depth=0.015)
-            ob = mesh_obj(f"{name}_{i}_{j}", bm, role)
-            ob.location = p
-            ob.rotation_euler = n.to_track_quat("Z", "Y").to_euler()
-            objs.append(ob)
-    return join(name, objs, parent)
 
 
 def join(name, objs, parent=None):
@@ -215,75 +194,6 @@ def join(name, objs, parent=None):
         out.parent = parent
         out.matrix_world = mw
     return out
-
-
-def wheel(name, center, radius, width, knobs=22, rim_role="metal", spokes=6, parent=None, deep_dish=False):
-    """A knobbly off-road tyre on a steel rim, as one object with its origin at the hub.
-    The axle runs along X."""
-    parts = []
-    # Tyre: a lathe profile (rounded square section) swept round the axle.
-    bm = bmesh.new()
-    prof = []
-    rr = radius
-    inner = radius * 0.62
-    hw = width / 2
-    shoulder = width * 0.18
-    for a in range(0, 91, 15):
-        t = math.radians(a)
-        prof.append((hw - shoulder + shoulder * math.sin(t), rr - shoulder + shoulder * math.cos(t)))
-    prof = [(hw, inner)] + prof[::-1]
-    prof = prof + [(-x, z) for (x, z) in prof[::-1]]
-    segs = 48
-    rings = []
-    for s in range(segs):
-        ang = 2 * math.pi * s / segs
-        ring = []
-        for (x, rz) in prof:
-            ring.append(bm.verts.new((x, rz * math.cos(ang), rz * math.sin(ang))))
-        rings.append(ring)
-    for s in range(segs):
-        a = rings[s]
-        b = rings[(s + 1) % segs]
-        for k in range(len(prof) - 1):
-            bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    tyre = mesh_obj(name + "_tyre", bm, "rubber", smooth_angle=40)
-    parts.append(tyre)
-    # Knobs: chunky blocks in two staggered rows round the tread.
-    for i in range(knobs):
-        ang = 2 * math.pi * i / knobs
-        for row, off in ((0, -width * 0.22), (1, width * 0.22)):
-            a2 = ang + (math.pi / knobs if row else 0)
-            kb = box(f"{name}_k{i}_{row}", (width * 0.36, radius * 0.22, radius * 0.09), (0, 0, 0), "rubber", bev=0.008)
-            kb.location = (off, (rr + radius * 0.02) * math.cos(a2), (rr + radius * 0.02) * math.sin(a2))
-            kb.rotation_euler = Euler((a2 - math.pi / 2, 0, 0))
-            parts.append(kb)
-        # Shoulder lugs.
-        for side in (-1, 1):
-            lb = box(f"{name}_l{i}_{side}", (width * 0.12, radius * 0.16, radius * 0.18), (0, 0, 0), "rubber", bev=0.006)
-            lb.location = (side * (hw - width * 0.02), (rr - radius * 0.1) * math.cos(ang + 0.07), (rr - radius * 0.1) * math.sin(ang + 0.07))
-            lb.rotation_euler = Euler((ang + 0.07 - math.pi / 2, 0, 0))
-            parts.append(lb)
-    # Rim: a dished steel wheel with a hub and bolts.
-    dish = width * (0.35 if deep_dish else 0.2)
-    rim = cyl(name + "_rim", inner * 1.02, width * 0.9, (0, 0, 0), rim_role, rot=(0, math.pi / 2, 0), verts=32)
-    parts.append(rim)
-    for side in (-1, 1):
-        face = cyl(f"{name}_face{side}", inner * 0.95, 0.02, (side * (hw * 0.95 - dish), 0, 0), "rust", rot=(0, math.pi / 2, 0), verts=32)
-        parts.append(face)
-        hub = cyl(f"{name}_hub{side}", inner * 0.32, 0.12, (side * (hw * 0.95 - dish + 0.03), 0, 0), "dark", rot=(0, math.pi / 2, 0), verts=12)
-        parts.append(hub)
-        for b in range(spokes):
-            ang = 2 * math.pi * b / spokes
-            hole = cyl(f"{name}_h{side}_{b}", inner * 0.12, 0.04, (side * (hw * 0.95 - dish + 0.01), inner * 0.6 * math.cos(ang), inner * 0.6 * math.sin(ang)), "dark", rot=(0, math.pi / 2, 0), verts=10)
-            parts.append(hole)
-            nut = cyl(f"{name}_n{side}_{b}", 0.022, 0.05, (side * (hw * 0.95 - dish + 0.06), inner * 0.22 * math.cos(ang + 0.5), inner * 0.22 * math.sin(ang + 0.5)), "chrome", rot=(0, math.pi / 2, 0), verts=6, bev=0)
-            parts.append(nut)
-    w = join(name, parts)
-    w.location = center
-    if parent is not None:
-        w.parent = parent
-    return w
 
 
 def empty(name, loc, parent=None):
@@ -357,23 +267,37 @@ def segment(name, a, b, r0, r1, role, extra=()):
     return reorigin(join(name, objs), a)
 
 
-def build_rider(hip, chest, neck, grips, knees, feet, helmet_role="paint"):
-    """A seated rider as separate body segments, each with its origin at the joint it hangs
-    from, plus empties at the hands and feet, named the way the game's RiderRig expects:
+def build_rider(hip, chest, neck, grips, knees, feet, helmet_role="paint", jersey="paint", pants="white", number=None):
+    """A seated rider in motocross kit as separate body segments, each with its origin at the
+    joint it hangs from, plus empties at the hands and feet, named the way the game's RiderRig
+    expects:
       rider_torso   hip -> neck          rider_head     neck
       rider_upper_* shoulder -> elbow    rider_fore_*   elbow -> rider_grip_*
       rider_thigh_* hip -> knee          rider_shin_*   knee -> rider_foot_*
-    `grips`, `knees` and `feet` map the side (-1 left, +1 right) to a point."""
+    `grips`, `knees` and `feet` map the side (-1 left, +1 right) to a point. `number` goes on
+    the jersey's back, where the chase camera sees it."""
     hip, chest, neck = Vector(hip), Vector(chest), Vector(neck)
-    pads = []
+    extra = []
     for s in (-1, 1):
         shoulder = chest + Vector((s * 0.19, 0.0, 0.02))
-        pads.append(ball(f"rider_pad{s}", 0.1, shoulder + Vector((0, 0, 0.05)), "rust", scale=(1.1, 1, 0.6)))
-    segment("rider_torso", hip, neck - Vector((0, 0.02, 0.05)), 0.17, 0.2, "leather", pads)
+        extra.append(ball(f"rider_pad{s}", 0.1, shoulder + Vector((0, 0, 0.05)), "black", scale=(1.1, 1, 0.6)))
+    up = (neck - hip).normalized()
+    back = up.cross(Vector((1, 0, 0))).normalized()   # points backward, square to the spine
+    if back.y > 0:
+        back = -back
+    mid = hip.lerp(neck, 0.55)
+    extra.append(box("rider_belt", (0.36, 0.3, 0.07), hip + up * 0.06, "black", bev=0.02))
+    extra.append(plate("rider_back_panel", 0.3, 0.3, mid + back * 0.185, back, up, "white", r=0.05, t=0.01))
+    if number:
+        extra.append(text("rider_back_num", number, mid + back * 0.195, 0.24, back, up, "black", bold=0.06))
+    segment("rider_torso", hip, neck - Vector((0, 0.02, 0.05)), 0.17, 0.2, jersey, extra)
+    h = neck + Vector((0, 0.06, 0.14))
     head_parts = [
-        ball("rider_helmet", 0.15, neck + Vector((0, 0.06, 0.14)), helmet_role, scale=(0.95, 1.1, 1.0)),
-        box("rider_visor", (0.2, 0.06, 0.07), neck + Vector((0, 0.2, 0.13)), "glass", bev=0.02),
-        box("rider_goggles", (0.24, 0.05, 0.06), neck + Vector((0, 0.19, 0.2)), "chrome", bev=0.015),
+        ball("rider_helmet", 0.15, h, helmet_role, scale=(0.95, 1.1, 1.0)),
+        box("rider_peak", (0.24, 0.16, 0.025), h + Vector((0, 0.17, 0.09)), helmet_role, rot=(math.radians(-14), 0, 0), bev=0.01),
+        box("rider_chin", (0.16, 0.12, 0.1), h + Vector((0, 0.15, -0.08)), helmet_role, rot=(math.radians(25), 0, 0), bev=0.03),
+        box("rider_goggles", (0.22, 0.05, 0.07), h + Vector((0, 0.15, 0.02)), "glass", bev=0.02),
+        box("rider_goggle_frame", (0.25, 0.04, 0.09), h + Vector((0, 0.135, 0.02)), "black", bev=0.02),
     ]
     reorigin(join("rider_head", head_parts), neck)
     for s in (-1, 1):
@@ -381,14 +305,17 @@ def build_rider(hip, chest, neck, grips, knees, feet, helmet_role="paint"):
         shoulder = chest + Vector((s * 0.19, 0.0, 0.02))
         grip = Vector(grips[s])
         elbow = shoulder.lerp(grip, 0.5) + Vector((s * 0.1, -0.06, -0.08))
-        segment(f"rider_upper_{side}", shoulder, elbow, 0.07, 0.06, "leather")
-        segment(f"rider_fore_{side}", elbow, grip, 0.06, 0.05, "leather", [ball(f"rider_glove{s}", 0.055, grip, "dark")])
+        segment(f"rider_upper_{side}", shoulder, elbow, 0.07, 0.06, jersey)
+        segment(f"rider_fore_{side}", elbow, grip, 0.06, 0.05, jersey, [ball(f"rider_glove{s}", 0.055, grip, "black")])
         empty(f"rider_grip_{side}", grip)
         knee = Vector(knees[s])
         foot = Vector(feet[s])
-        segment(f"rider_thigh_{side}", hip + Vector((s * 0.12, 0, -0.03)), knee, 0.1, 0.08, "cloth")
-        segment(f"rider_shin_{side}", knee, foot + Vector((0, 0, 0.08)), 0.08, 0.07, "cloth",
-                [box(f"rider_boot{s}", (0.11, 0.24, 0.12), foot + Vector((0, 0.04, 0.03)), "dark", bev=0.03)])
+        segment(f"rider_thigh_{side}", hip + Vector((s * 0.12, 0, -0.03)), knee, 0.1, 0.08, pants,
+                [ball(f"rider_knee{s}", 0.075, knee + Vector((0, 0.04, 0.02)), "black")])
+        boot_top = knee.lerp(foot, 0.35)
+        segment(f"rider_shin_{side}", knee, foot + Vector((0, 0, 0.08)), 0.08, 0.07, pants,
+                [box(f"rider_boot{s}", (0.12, 0.26, 0.13), foot + Vector((0, 0.04, 0.03)), "black", bev=0.03)] +
+                limb(f"rider_bootleg{s}", boot_top, foot + Vector((0, 0, 0.08)), 0.085, 0.08, "black"))
         empty(f"rider_foot_{side}", foot + Vector((0, 0, 0.08)))
 
 
@@ -399,3 +326,412 @@ def steer_pivot(obj, at, rake):
     obj.data.transform(pivot.inverted() @ obj.matrix_world)
     obj.matrix_world = pivot
     return obj
+
+
+# ---------------------------------------------------------------------------------------------
+# Crafted-model kit: lofted body shells, detailed wheels, lamps, coilovers, livery decals and a
+# seated driver. Everything is plain geometry with role materials (the models carry no UVs).
+
+FONT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "fonts", "Oswald.ttf")
+
+
+def basis(normal, up=(0, 0, 1)):
+    """Rotation whose local Z is `normal` and local Y points as near `up` as it can: lays a
+    flat decal, lamp or plate (built facing +Z) onto a surface."""
+    z = Vector(normal).normalized()
+    u = Vector(up)
+    if abs(u.normalized().dot(z)) > 0.98:
+        u = Vector((0, 1, 0)) if abs(z.y) < 0.9 else Vector((0, 0, 1))
+    x = u.cross(z).normalized()
+    y = z.cross(x).normalized()
+    return Matrix((x, y, z)).transposed()
+
+
+def orient(obj, loc, normal, up=(0, 0, 1)):
+    obj.matrix_world = Matrix.Translation(Vector(loc)) @ basis(normal, up).to_4x4()
+    return obj
+
+
+def _rrect(hwb, hwt, zb, zt, rb, rt, n=3):
+    """Cross-section ring: a trapezoid with rounded corners (bottom half-width hwb at zb, top
+    half-width hwt at zt, corner radii rb and rt), as (x, z) points going round."""
+    h = zt - zb
+    rb = max(min(rb, hwb * 0.98, h * 0.49), 0.004)
+    rt = max(min(rt, hwt * 0.98, h * 0.49), 0.004)
+    pts = []
+    for (cx, cz), r, a0, a1 in (((hwb - rb, zb + rb), rb, -90, 0), ((hwt - rt, zt - rt), rt, 0, 90),
+                                ((-hwt + rt, zt - rt), rt, 90, 180), ((-hwb + rb, zb + rb), rb, 180, 270)):
+        for k in range(n + 1):
+            a = math.radians(a0 + (a1 - a0) * k / n)
+            pts.append((cx + r * math.cos(a), cz + r * math.sin(a)))
+    return pts
+
+
+class Shell:
+    """A body panel lofted along Y through stations (y, hwb, hwt, zb, zt, rb, rt): a rounded
+    trapezoid at each, skinned between. Keeps its stations so decals and seams can be laid on
+    its sides (side_x) and top (top_z)."""
+
+    def __init__(self, name, stations, role="paint", n=3, parent=None, smooth=32, x=0.0):
+        self.st = sorted(stations, key=lambda s: s[0])
+        self.x = x
+        bm = bmesh.new()
+        rings = [[bm.verts.new((x + px, st[0], pz)) for (px, pz) in _rrect(*st[1:], n=n)] for st in self.st]
+        m = len(rings[0])
+        for a, b in zip(rings, rings[1:]):
+            for k in range(m):
+                bm.faces.new((a[k], a[(k + 1) % m], b[(k + 1) % m], b[k]))
+        bm.faces.new(rings[0][::-1])
+        bm.faces.new(rings[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        self.obj = mesh_obj(name, bm, role, parent, smooth_angle=smooth)
+
+    def at(self, y):
+        st = self.st
+        if y <= st[0][0]:
+            return st[0]
+        for a, b in zip(st, st[1:]):
+            if y <= b[0]:
+                t = (y - a[0]) / max(b[0] - a[0], 1e-6)
+                return tuple(a[i] + (b[i] - a[i]) * t for i in range(7))
+        return st[-1]
+
+    def side_x(self, y, z):
+        _, hwb, hwt, zb, zt, _, _ = self.at(y)
+        t = min(max((z - zb) / max(zt - zb, 1e-6), 0.0), 1.0)
+        return hwb + (hwt - hwb) * t
+
+    def side_normal(self, y, s):
+        """Outward normal of the flat side at y on side s (tilted by the tumblehome)."""
+        _, hwb, hwt, zb, zt, _, _ = self.at(y)
+        return Vector((s * (zt - zb), 0, -(hwt - hwb))).normalized()
+
+    def top_z(self, y):
+        return self.at(y)[4]
+
+
+def plate(name, w, h, loc, normal, up=(0, 0, 1), role="white", r=0.03, t=0.006, n=3):
+    """A flat rounded-corner plate (number boards, sponsor panels, stripes) facing `normal`."""
+    bm = bmesh.new()
+    pts = _rrect(w / 2, w / 2, -h / 2, h / 2, r, r, n)
+    front = [bm.verts.new((x, z, t / 2)) for (x, z) in pts]
+    back = [bm.verts.new((x, z, -t / 2)) for (x, z) in pts]
+    bm.faces.new(front)
+    bm.faces.new(back[::-1])
+    m = len(pts)
+    for k in range(m):
+        bm.faces.new((back[k], back[(k + 1) % m], front[(k + 1) % m], front[k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    obj = mesh_obj(name, bm, role, smooth_angle=30)
+    return orient(obj, loc, normal, up)
+
+
+def disc(name, r, loc, normal, role="white", t=0.006, verts=24):
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=verts, radius1=r, radius2=r, depth=t)
+    obj = mesh_obj(name, bm, role, smooth_angle=30)
+    return orient(obj, loc, normal)
+
+
+_font = None
+
+
+def text(name, s, loc, size, normal=(1, 0, 0), up=(0, 0, 1), role="black", bold=0.04, spacing=1.0, width=None, stretch=1.0):
+    """Livery lettering: flat glyph meshes in Oswald, centred on `loc`, facing `normal` with
+    the tops of the letters toward `up`. `width` squeezes it to fit; `stretch` widens it."""
+    global _font
+    if _font is None:
+        _font = bpy.data.fonts.load(os.path.abspath(FONT_PATH))
+    cu = bpy.data.curves.new(name, "FONT")
+    cu.body = s
+    cu.font = _font
+    cu.size = size
+    cu.align_x = "CENTER"
+    cu.align_y = "CENTER"
+    cu.resolution_u = 3
+    cu.offset = bold * size
+    cu.space_character = spacing
+    obj = bpy.data.objects.new(name, cu)
+    _link(obj)
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.convert(target="MESH")
+    obj = bpy.context.view_layer.objects.active
+    obj.select_set(False)
+    obj.name = name
+    me = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=size * 0.002)
+    for f in bm.faces:
+        if f.normal.z < 0:
+            f.normal_flip()
+    xs = [v.co.x for v in bm.verts] or [0]
+    sx = stretch
+    if width and (max(xs) - min(xs)) * sx > width:
+        sx = width / (max(xs) - min(xs))
+    cx = (max(xs) + min(xs)) / 2
+    ys = [v.co.y for v in bm.verts] or [0]
+    cy = (max(ys) + min(ys)) / 2
+    for v in bm.verts:
+        v.co = Vector(((v.co.x - cx) * sx, v.co.y - cy, 0.0))
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.clear()
+    me.materials.append(mat(role))
+    for p in me.polygons:
+        p.use_smooth = False
+    return orient(obj, loc, normal, up)
+
+
+def seam(name, pts, r=0.007, role="black"):
+    """A panel line: a thin dark bead along a polyline on a body panel."""
+    return bent_tube(name, pts, r, role, res=0)
+
+
+# --- Wheels -----------------------------------------------------------------------------------
+
+def _hull(bm, pts):
+    vs = [bm.verts.new(p) for p in pts]
+    bmesh.ops.convex_hull(bm, input=vs)
+
+
+def _ring_pt(x, r, a):
+    return (x, r * math.cos(a), r * math.sin(a))
+
+
+def _lathe(bm, prof, segs, a0=0.0):
+    rings = []
+    for s in range(segs):
+        a = a0 + 2 * math.pi * s / segs
+        rings.append([bm.verts.new(_ring_pt(x, r, a)) for (x, r) in prof])
+    for s in range(segs):
+        a, b = rings[s], rings[(s + 1) % segs]
+        for k in range(len(prof) - 1):
+            bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+    return rings
+
+
+class _Multi:
+    """Several role materials built as separate bmeshes, joined at the end."""
+
+    def __init__(self):
+        self.bms = {}
+
+    def __getitem__(self, role):
+        if role not in self.bms:
+            self.bms[role] = bmesh.new()
+        return self.bms[role]
+
+    def objects(self, name, smooth=None):
+        out = []
+        for role, bm in self.bms.items():
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            out.append(mesh_obj(f"{name}_{role}", bm, role, smooth_angle=(smooth or {}).get(role, 34)))
+        return out
+
+
+def _bolt(bm, x, r, a, size, depth, s):
+    """A hex bolt head on a wheel face at radius r, angle a, pointing out along s*X."""
+    M = Matrix.Rotation(a, 4, "X") @ Matrix.Translation((x + s * depth / 2, 0, r)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=size, radius2=size * 0.8, depth=depth, matrix=M)
+
+
+def tyre_wheel(name, center, radius, width, tread="block", lugs=24, rim="spoke", rim_role="alloy",
+               spokes=6, rim_ratio=0.6, beadlock="gunmetal", dish=0.22, outward=None, parent=None,
+               hub_role="chrome", bolt_count=16):
+    """An off-road wheel as one object with its origin at the hub, axle along X: a bulging
+    carcass with a moulded tread (`block`, `mx` knobbly, `ag` tractor chevrons, `mt` big mud
+    blocks), and a rim (`spoke` cast, `steel` dished with holes, `wire` motocross) with an
+    optional beadlock ring. The outer radius is 1.065 x `radius`, the size the old wheels had
+    and the physics reads off the mesh. Only the outward face is detailed (both on bikes and
+    spares: pass outward=0)."""
+    M = _Multi()
+    R_out = radius * 1.065
+    h = radius * {"ag": 0.12, "mt": 0.09, "mx": 0.085}.get(tread, 0.075)
+    rc = R_out - h
+    hw = width / 2
+    r_in = radius * rim_ratio
+    if outward is None:
+        outward = 1 if center[0] > 0.01 else -1 if center[0] < -0.01 else 0
+    sides = (outward,) if outward else (-1, 1)
+    segs = 40
+    # Carcass: bead, bulging sidewall, rounded shoulder, flat crown.
+    wall = rc - r_in
+    half = [(hw * 0.8, r_in * 0.97), (hw * 0.93, r_in + wall * 0.2), (hw, r_in + wall * 0.5),
+            (hw * 0.97, r_in + wall * 0.78), (hw * 0.86, rc - wall * 0.04), (hw * 0.62, rc)]
+    prof = half + [(-x, r) for (x, r) in half[::-1]]
+    _lathe(M["rubber"], prof, segs)
+    # Tread.
+    bm = M["rubber"]
+    p = 2 * math.pi / lugs
+
+    def blk(x0, x1, a0, a1, rb, rt, skew=0.0, shrink=0.12):
+        """A block over x0..x1 (metres) and a0..a1 (radians); skew shifts the x1 end round."""
+        xm, am = (x0 + x1) / 2, (a0 + a1) / 2
+        pts = []
+        for (r, k) in ((rb, 0.0), (rt, shrink)):
+            for (x, a) in ((x0, a0), (x1, a0 + skew), (x1, a1 + skew), (x0, a1)):
+                pts.append(_ring_pt(x + (xm - x) * k, r, a + (am + skew / 2 - a) * k))
+        _hull(bm, pts)
+
+    sink = rc - radius * 0.03
+    for i in range(lugs):
+        a = p * i
+        if tread == "ag":
+            for s in (-1, 1):
+                ao = a + (p / 2 if s > 0 else 0)
+                blk(s * hw * 0.02, s * hw * 1.03, ao, ao + p * 0.34, sink, R_out, skew=p * 0.9, shrink=0.06)
+        elif tread == "mx":
+            blk(-hw * 0.22, hw * 0.22, a, a + p * 0.42, sink, R_out)
+            for s in (-1, 1):
+                blk(s * hw * 0.4, s * hw * 0.98, a + p * 0.5, a + p * 0.9, sink - radius * 0.03, R_out * 0.995)
+        elif tread == "mt":
+            for s in (-1, 1):
+                ao = a + (p / 2 if s > 0 else 0)
+                blk(s * hw * 0.06, s * hw * 0.5, ao, ao + p * 0.6, sink, R_out, skew=s * p * 0.12)
+                blk(s * hw * 0.56, s * hw * 1.04, ao + p * 0.1, ao + p * 0.62, sink - radius * 0.1, R_out * 0.99)
+        else:  # block
+            for s in (-1, 1):
+                ao = a + (p / 2 if s > 0 else 0)
+                blk(s * hw * 0.04, s * hw * 0.46, ao, ao + p * 0.55, sink, R_out)
+                blk(s * hw * 0.54, s * hw * 1.02, ao + p * 0.05, ao + p * 0.55, sink - radius * 0.08, R_out * 0.985)
+    # Rim barrel and the closed back.
+    rim_bm = M[rim_role]
+    _lathe(rim_bm, [(hw * 0.84, r_in), (-hw * 0.84, r_in)], 32)
+    for s in sides:
+        xf = s * (hw * 0.86 - width * dish)   # face plane
+        # Lip: rolls from the bead in to the face.
+        lip = [(s * hw * 0.84, r_in * 1.03), (s * hw * 0.9, r_in * 0.99), (s * hw * 0.88, r_in * 0.9),
+               (xf + s * 0.01, r_in * 0.86)]
+        _lathe(rim_bm, lip, 32)
+        if beadlock:
+            ring = [(s * hw * 0.9, r_in * 1.07), (s * hw * 0.96, r_in * 1.06), (s * hw * 0.96, r_in * 0.86), (s * hw * 0.9, r_in * 0.85)]
+            _lathe(M[beadlock], ring, 32)
+            for b in range(bolt_count):
+                _bolt(M["chrome"], s * hw * 0.96, r_in * 0.96, 2 * math.pi * (b + 0.5) / bolt_count, r_in * 0.035, 0.02, s)
+        # Brake disc behind the face (dark, so the spokes read against it).
+        if rim != "wire":
+            _lathe(M["dark"], [(xf - s * 0.04, r_in * 0.86), (xf - s * 0.04, r_in * 0.25)], 24)
+        # Face.
+        if rim == "spoke":
+            for k in range(spokes):
+                ang = 2 * math.pi * k / spokes
+                c, sn = math.cos(ang), math.sin(ang)
+                pts = []
+                for x in (xf, xf - s * 0.035):
+                    for (r, w) in ((r_in * 0.3, r_in * 0.14), (r_in * 0.88, r_in * 0.09)):
+                        for g in (-1, 1):
+                            pts.append((x - s * (0.012 if r > r_in * 0.5 else 0), r * c - g * w * sn, r * sn + g * w * c))
+                _hull(rim_bm, pts)
+        elif rim == "steel":
+            # Dished disc with a ring of round holes (dark discs) and a raised centre.
+            _lathe(rim_bm, [(xf, r_in * 0.86), (xf + s * 0.005, r_in * 0.62), (xf + s * 0.03, r_in * 0.45), (xf + s * 0.03, r_in * 0.3)], 32)
+            for k in range(spokes):
+                ang = 2 * math.pi * (k + 0.5) / spokes
+                Mh = Matrix.Rotation(ang, 4, "X") @ Matrix.Translation((xf + s * 0.008, 0, r_in * 0.66)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
+                bmesh.ops.create_cone(M["dark"], cap_ends=True, segments=10, radius1=r_in * 0.1, radius2=r_in * 0.1, depth=0.01, matrix=Mh)
+        elif rim == "wire":
+            n = spokes
+            for k in range(n):
+                ang = 2 * math.pi * k / n
+                hx = s * hw * 0.3 * (1 if k % 2 else 0.5)
+                a = Vector((hx, r_in * 0.14 * math.cos(ang + 0.4 * (1 if k % 2 else -1)), r_in * 0.14 * math.sin(ang + 0.4 * (1 if k % 2 else -1))))
+                b = Vector((s * hw * 0.2, r_in * 0.95 * math.cos(ang), r_in * 0.95 * math.sin(ang)))
+                d = b - a
+                Ms = Matrix.Translation((a + b) / 2) @ d.to_track_quat("Z", "Y").to_matrix().to_4x4()
+                bmesh.ops.create_cone(M["chrome"], cap_ends=False, segments=4, radius1=0.004, radius2=0.004, depth=d.length, matrix=Ms)
+        # Hub: a boss, a cap and lug nuts.
+        hub_x = xf + s * (0.0 if rim == "wire" else 0.015)
+        Mh = Matrix.Translation((hub_x, 0, 0)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
+        bmesh.ops.create_cone(M[hub_role], cap_ends=True, segments=16, radius1=r_in * 0.3, radius2=r_in * 0.22, depth=0.05 if rim != "wire" else hw * 0.9, matrix=Mh)
+        Mc = Matrix.Translation((hub_x + s * 0.035, 0, 0)) @ Matrix.Rotation(math.pi / 2 * s, 4, "Y")
+        bmesh.ops.create_cone(M["chrome"], cap_ends=True, segments=12, radius1=r_in * 0.13, radius2=r_in * 0.04, depth=0.03, matrix=Mc)
+        if rim != "wire":
+            for k in range(5):
+                _bolt(M["chrome"], hub_x + s * 0.02, r_in * 0.2, 2 * math.pi * k / 5 + 0.3, r_in * 0.035, 0.025, s)
+    parts = M.objects(name, smooth={"rubber": 34, rim_role: 40})
+    w = join(name, parts)
+    w.location = center
+    if parent is not None:
+        w.parent = parent
+    return w
+
+
+# --- Lamps, suspension, people ----------------------------------------------------------------
+
+def lamp(name, loc, normal=(0, 1, 0), r=0.1, depth=0.12, housing="black", bezel="chrome", lens="lamp", up=(0, 0, 1), square=None, verts=16):
+    """A spot or head lamp facing `normal`: a housing, a bezel and an emissive lens. `square`
+    (w, h) makes a rectangular one."""
+    objs = []
+    if square:
+        w, h = square
+        objs.append(orient(box(name + "_h", (w * 1.15, h * 1.15, depth), (0, 0, 0), housing, bev=min(w, h) * 0.12), Vector(loc) - Vector(normal).normalized() * depth / 2, normal, up))
+        objs.append(plate(name + "_b", w * 1.08, h * 1.08, Vector(loc) + Vector(normal).normalized() * 0.004, normal, up, bezel, r=min(w, h) * 0.12, t=0.012))
+        objs.append(plate(name + "_l", w * 0.95, h * 0.92, Vector(loc) + Vector(normal).normalized() * 0.012, normal, up, lens, r=min(w, h) * 0.1, t=0.008))
+    else:
+        objs.append(orient(cyl(name + "_h", r * 1.12, depth, (0, 0, 0), housing, verts=verts, r2=r * 1.05, bev=0.01), Vector(loc) - Vector(normal).normalized() * depth / 2, normal, up))
+        objs.append(orient(cyl(name + "_b", r * 1.1, 0.02, (0, 0, 0), bezel, verts=verts, bev=0.005), loc, normal, up))
+        objs.append(orient(cyl(name + "_l", r * 0.92, 0.024, (0, 0, 0), lens, verts=verts, bev=0), Vector(loc) + Vector(normal).normalized() * 0.004, normal, up))
+    return objs
+
+
+def lightbar(name, a, b, n, normal=(0, 1, 0), h=0.1, depth=0.1, lens="lamp", housing="black"):
+    """An LED bar from a to b: a slim housing with n square emissive cells."""
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    nrm = Vector(normal).normalized()
+    up = nrm.cross(d).normalized()
+    if up.z < 0:
+        up = -up
+    objs = [orient(box(name + "_h", (d.length + 0.04, h, depth), (0, 0, 0), housing, bev=0.02), (a + b) / 2 - nrm * depth / 2, nrm, up)]
+    cell = d.length / n
+    for k in range(n):
+        c = a + d * ((k + 0.5) / n) + nrm * 0.006
+        objs.append(plate(f"{name}_c{k}", cell * 0.82, h * 0.7, c, nrm, up, lens, r=0.01, t=0.006))
+    return objs
+
+
+def coilover(name, p0, p1, r=0.06, spring="accent", body="alloy", turns=6):
+    """A coil-over shock from p0 (body mount) to p1 (axle end): a body, a shaft, eyelets and a
+    coloured spring round it."""
+    p0, p1 = Vector(p0), Vector(p1)
+    d = p1 - p0
+    L = d.length
+    q = d.to_track_quat("Z", "Y")
+    objs = [tube(name + "_body", p0, p0 + d * 0.55, r * 0.55, body, verts=12),
+            tube(name + "_shaft", p0 + d * 0.5, p1, r * 0.28, "chrome", verts=8)]
+    pts = []
+    n = turns * 6
+    for k in range(n + 1):
+        t = k / n
+        a = 2 * math.pi * turns * t
+        local = Vector((r * math.cos(a), r * math.sin(a), -L / 2 + L * (0.12 + 0.72 * t)))
+        pts.append(tuple((p0 + p1) / 2 + q @ local))
+    objs.append(bent_tube(name + "_spring", pts, r * 0.16, spring, res=1, smooth=True))
+    for e, pt in (("a", p0), ("b", p1)):
+        objs.append(orient(cyl(f"{name}_eye{e}", r * 0.45, r * 0.5, (0, 0, 0), "dark", verts=10, bev=0), pt, (1, 0, 0)))
+    return objs
+
+
+def driver(name, hip, wheel_c, suit="white", helmet="accent", arm_role="white"):
+    """A seated driver for the cars: torso, helmet with visor, arms to the wheel at `wheel_c`.
+    Static (joined into the body)."""
+    hip, wheel_c = Vector(hip), Vector(wheel_c)
+    chest = hip + Vector((0, -0.02, 0.38))
+    neck = chest + Vector((0, 0.0, 0.18))
+    objs = limb(name + "_torso", hip, chest, 0.16, 0.19, suit)
+    head = neck + Vector((0, 0.03, 0.14))
+    objs.append(ball(name + "_helmet", 0.16, head, helmet, scale=(0.95, 1.08, 1.0)))
+    objs.append(box(name + "_visor", (0.22, 0.08, 0.09), head + Vector((0, 0.13, 0.0)), "glass", bev=0.03))
+    objs.append(box(name + "_stripe", (0.05, 0.3, 0.02), head + Vector((0, 0.0, 0.155)), "white", bev=0.008))
+    objs.append(ball(name + "_hans", 0.13, neck + Vector((0, -0.04, -0.02)), "black", scale=(1.4, 1.0, 0.6)))
+    for s in (-1, 1):
+        sh = chest + Vector((s * 0.19, 0, 0.04))
+        grip = wheel_c + Vector((s * 0.15, 0, 0.02))
+        el = sh.lerp(grip, 0.5) + Vector((s * 0.1, -0.02, -0.1))
+        objs += limb(f"{name}_up{s}", sh, el, 0.065, 0.055, arm_role)
+        objs += limb(f"{name}_fo{s}", el, grip, 0.055, 0.045, arm_role)
+        objs.append(ball(f"{name}_glove{s}", 0.05, grip, "black"))
+    return objs

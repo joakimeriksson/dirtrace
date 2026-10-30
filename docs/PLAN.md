@@ -37,7 +37,7 @@ Done and checked by headless autopilot races, screenshots and model renders:
   - Boost heats the engine and blows it at the top; mud and water cool it.
   - Crashes and rollovers wreck the vehicle, then it respawns.
   - Bikes are an arcade trick: two pairs of wide contacts that can't tip over, with the lean drawn on the model only.
-- **Vehicles**: SANDCAT (buggy), IRON MAW (war rig) and BONESHAKER (dirt bike with a rider).
+- **Vehicles**: SANDCAT (buggy), DUNE HAULER (big diesel rig) and BONESHAKER (dirt bike with a rider).
   - Built by Blender scripts and painted with the game's own rusty paint shader.
   - Dust and mud build up on the bodies during a race.
 - **Track**: Rustback Ridge is a 2.9 km loop.

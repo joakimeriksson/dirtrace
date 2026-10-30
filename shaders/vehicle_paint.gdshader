@@ -1,7 +1,7 @@
 shader_type spatial;
-// Scrapyard paint: a white-painted rusty sheet texture tinted with the team colour, so the rust
-// blooms come through the paint. Object-space triplanar (the models have no UVs) so it sticks
-// to the body as it moves.
+// Race paint over scrap: a white-painted rusty sheet texture tinted with the team colour, so
+// rust blooms come through the paint (how much is `wear`, set per material). Object-space
+// triplanar (the models have no UVs) so it sticks to the body as it moves.
 
 uniform vec3 paint : source_color = vec3(0.6, 0.3, 0.1);
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -38,13 +38,18 @@ void fragment() {
 	vec3 soft = tri_soft(albedo_tex, opos, w).rgb;
 	float rusty = (soft.r - soft.b) / max(soft.r, 0.02);
 	float fine_rust = (tex.r - tex.b) / max(tex.r, 0.02);
-	float painted = 1.0 - smoothstep(0.55 + (1.0 - wear) * 0.2, 0.75 + (1.0 - wear) * 0.15, rusty);
-	painted *= 1.0 - smoothstep(0.75, 0.9, fine_rust) * 0.7;   // keep the sharp pits
+	// wear 0.5 is the old scrapyard look; lower raises the bar for rust to show through.
+	float bar = (0.5 - wear) * 0.6;
+	float painted = 1.0 - smoothstep(0.65 + bar, 0.825 + bar, rusty);
+	painted *= 1.0 - smoothstep(0.75, 0.9, fine_rust) * 0.7 * min(wear * 2.0, 1.0);   // keep the sharp pits
 	float lum = dot(tex, vec3(0.3, 0.55, 0.15));
 	vec3 col = mix(tex * vec3(0.9, 0.8, 0.75), paint * (0.55 + 0.6 * lum), painted);
 	ALBEDO = col;
-	ROUGHNESS = mix(rough, 0.45, painted * 0.5);
-	METALLIC = mix(0.35, 0.15, painted);
+	ROUGHNESS = mix(rough, 0.3, painted * 0.75);
+	METALLIC = mix(0.35, 0.1, painted);
+	// A light clear coat on the painted parts: crisp highlights that read on camera.
+	CLEARCOAT = painted * 0.6;
+	CLEARCOAT_ROUGHNESS = 0.25;
 	NORMAL_MAP = tn;
 	NORMAL_MAP_DEPTH = 0.6;
 }

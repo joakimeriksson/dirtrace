@@ -42,7 +42,7 @@ func _enter_tree() -> void:
 
 func set_target(v: Vehicle) -> void:
 	target = v
-	# Scale the rig to the vehicle: a war rig needs the camera further back than a bike.
+	# Scale the rig to the vehicle: a big rig needs the camera further back than a bike.
 	_size = clampf(v.def.box.z / 3.5, 0.85, 1.45)
 	_snap()
 

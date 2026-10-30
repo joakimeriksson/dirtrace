@@ -28,6 +28,14 @@ static func _pbr(name: String, scale: float, tint := Color.WHITE, metallic := 0.
 	return m
 
 
+static func _glow(color: Color, emission: Color, energy: float) -> StandardMaterial3D:
+	var m := _flat(color, 0.0, 0.25)
+	m.emission_enabled = true
+	m.emission = emission
+	m.emission_energy_multiplier = energy
+	return m
+
+
 static func _flat(color: Color, metallic: float, roughness: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
@@ -36,18 +44,36 @@ static func _flat(color: Color, metallic: float, roughness: float) -> StandardMa
 	return m
 
 
-static func paint(color: Color) -> Material:
-	var key := "paint_" + color.to_html()
+## How much rust shows through the racers' paint (0 clean, 1 the shader's scrapyard default).
+const PAINT_WEAR := 0.08
+
+
+static func paint(color: Color, wear := PAINT_WEAR) -> Material:
+	var key := "paint_%s_%.2f" % [color.to_html(), wear]
 	if _cache.has(key):
 		return _cache[key]
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/vehicle_paint.gdshader")
 	m.set_shader_parameter("paint", color)
+	m.set_shader_parameter("wear", wear)
 	m.set_shader_parameter("albedo_tex", _tex("rusty_metal_02", "diff"))
 	m.set_shader_parameter("normal_tex", _tex("rusty_metal_02", "nor_gl"))
 	m.set_shader_parameter("rough_tex", _tex("rusty_metal_02", "rough"))
 	_cache[key] = m
 	return m
+
+
+## The livery's second colour, picked to stand out against the paint: the complementary hue,
+## bright; on greys, blacks and creams (no hue to speak of) a signal orange.
+static func accent_color(color: Color) -> Color:
+	if color.s < 0.3:
+		return Color(0.95, 0.42, 0.05) if color.v > 0.25 else Color(0.95, 0.75, 0.1)
+	var h := fposmod(color.h + 0.5, 1.0)
+	return Color.from_hsv(h, clampf(color.s, 0.65, 0.9), 0.9)
+
+
+static func accent(color: Color) -> Material:
+	return paint(accent_color(color), 0.05)
 
 
 static func role(name: String) -> Material:
@@ -64,7 +90,7 @@ static func role(name: String) -> Material:
 		"chrome":
 			m = _flat(Color(0.75, 0.73, 0.7), 1.0, 0.22)
 		"glass":
-			m = _flat(Color(0.06, 0.07, 0.07), 0.2, 0.05)
+			m = _flat(Color(0.04, 0.06, 0.08), 0.55, 0.04)
 		"dark":
 			m = _pbr("rusty_metal_02", 0.9, Color(0.22, 0.2, 0.19), 0.6)
 		"leather":
@@ -76,18 +102,31 @@ static func role(name: String) -> Material:
 		"bone":
 			m = _flat(Color(0.85, 0.8, 0.68), 0.0, 0.55)
 		"lamp":
-			var lm := _flat(Color(1.0, 0.85, 0.55), 0.0, 0.3)
-			lm.emission_enabled = true
-			lm.emission = Color(1.0, 0.8, 0.5)
-			lm.emission_energy_multiplier = 3.0
-			m = lm
+			m = _glow(Color(1.0, 0.92, 0.75), Color(1.0, 0.88, 0.65), 3.5)
+		"taillamp":
+			m = _glow(Color(0.8, 0.05, 0.03), Color(1.0, 0.06, 0.03), 2.5)
+		"amber":
+			m = _glow(Color(1.0, 0.55, 0.08), Color(1.0, 0.5, 0.05), 2.5)
+		"white":
+			m = _flat(Color(0.86, 0.85, 0.82), 0.0, 0.38)
+		"black":
+			m = _flat(Color(0.025, 0.025, 0.028), 0.0, 0.42)
+		"plastic":
+			m = _flat(Color(0.045, 0.045, 0.05), 0.0, 0.62)
+		"alloy":
+			m = _flat(Color(0.8, 0.8, 0.82), 1.0, 0.3)
+		"gunmetal":
+			m = _flat(Color(0.16, 0.16, 0.17), 0.9, 0.38)
+		"gold":
+			m = _flat(Color(0.9, 0.62, 0.22), 1.0, 0.28)
 		_:
 			return null
 	_cache[name] = m
 	return m
 
 
-## Swap a model's imported materials for the game's, painting the body in `color`.
+## Swap a model's imported materials for the game's, painting the body in `color` and the
+## livery's `accent` parts in a colour that contrasts with it.
 static func apply(root: Node, color: Color) -> void:
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh := (mi as MeshInstance3D).mesh
@@ -98,6 +137,13 @@ static func apply(root: Node, color: Color) -> void:
 			if src == null:
 				continue
 			var role_name := src.resource_name.get_slice(".", 0)
-			var mat: Material = paint(color) if role_name == "paint" else role(role_name)
+			var mat: Material
+			match role_name:
+				"paint":
+					mat = paint(color)
+				"accent":
+					mat = accent(color)
+				_:
+					mat = role(role_name)
 			if mat:
 				(mi as MeshInstance3D).set_surface_override_material(s, mat)

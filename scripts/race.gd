@@ -11,7 +11,7 @@ const RIVALS := [
 	["CROW", "bike", Color(0.12, 0.12, 0.13)],
 	["IRON WIDOW", "rig", Color(0.45, 0.12, 0.08)],
 	["DUSTDEVIL", "buggy", Color(0.8, 0.6, 0.2)],
-	["GASOLINE GRIN", "plugger", Color(0.22, 0.3, 0.18)],
+	["GASOLINE GRIN", "plugger", Color(0.45, 0.12, 0.4)],
 	["SKULL & PISTON", "atv", Color(0.7, 0.68, 0.6)],
 	["SCRAP QUEEN", "rally", Color(0.18, 0.28, 0.4)],
 	["VULTURE", "bike", Color(0.55, 0.35, 0.12)],
