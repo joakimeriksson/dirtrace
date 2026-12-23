@@ -151,7 +151,7 @@ part("rear_bumper", Shell("bumper_r", [(-2.1, 0.8, 0.78, 0.3, 0.56, 0.06, 0.06),
 body.append(plate("rear_plate", 0.42, 0.11, (0, -2.03, 0.72), (0, -1, 0), role="white", r=0.01))
 body.append(text("rear_plate_text", "SNDSTRM", (0, -2.037, 0.72), 0.075, (0, -1, 0), role="black", width=0.36))
 body.append(bent_tube("exhaust", [(0.2, 0.9, 0.36), (0.6, 0.2, 0.34), (0.86, -0.3, 0.38)], 0.04, "gunmetal"))
-body.append(cyl("exhaust_tip", 0.07, 0.16, (0.92, -0.32, 0.38), "chrome", rot=(0, math.radians(80), 0), verts=14))
+body.append(orient(cyl("exhaust_tip", 0.07, 0.16, (0, 0, 0), "chrome", verts=14), (0.92, -0.345, 0.382), (0.8, -0.6, 0.05)))
 
 # Struts behind the wheels, coloured springs showing through the arches.
 for (sx, sy) in ((-1, FY), (1, FY), (-1, RY), (1, RY)):
@@ -161,5 +161,5 @@ join("body", body)
 join_parts()
 for name, sx, sy in (("wheel_fl", -1, FY), ("wheel_fr", 1, FY), ("wheel_rl", -1, RY), ("wheel_rr", 1, RY)):
     tyre_wheel(name, (sx * TX, sy, R), R, 0.26, tread="block", lugs=26, rim_role="white", spokes=5, beadlock=None, rim_ratio=0.62, hub_role="gunmetal")
-empty("fx_exhaust", (0.98, -0.34, 0.38))
+exhaust("fx_exhaust", (0.985, -0.394, 0.386), (0.8, -0.6, 0.05), 0.062)
 export(os.path.abspath(out))

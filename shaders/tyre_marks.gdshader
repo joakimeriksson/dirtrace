@@ -1,29 +1,75 @@
-// Tyre tracks pressed into the ground: each instance is one stretch of one wheel's track (see
-// tyre_marks.gd). INSTANCE_CUSTOM: x when it was laid, y how deep, z how wet, w snow.
+// Tyre tracks pressed into the ground: each instance is one stretch of one tyre's strip (see
+// tyre_marks.gd). It runs from the edge in COLOR.xyz, the strip's width at its start, to the edge
+// in the transform's x axis, so neighbours meet exactly. COLOR.w: tread blocks before it.
+// INSTANCE_CUSTOM: x when it was laid, y how deep at the end, z the kind of ground (0 dry, 1 wet,
+// 2 snow) plus half the depth at the start, w the tread pitch in cm plus how smeared it is.
 shader_type spatial;
 // Multiplied into the ground, so a track is right in sun, in shade and on every colour of dirt.
 render_mode unshaded, blend_mul, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 
-uniform float life = 14.0;
+uniform float life = 38.0;
 uniform float now = 0.0;
 
-varying vec4 mark;
-varying float metres;
+const float SPREAD = 1.4;   // the strip is drawn wider than the tyre: room for the pushed-up rims
+
+varying vec3 ground;
+varying vec2 at;            // across the tyre (-1..1 is the tread), and tread blocks along it
+varying float depth;
+varying flat vec3 kind;     // wet, snow, smear
+varying flat float laid;
 
 void vertex() {
-	mark = INSTANCE_CUSTOM;
-	metres = (VERTEX.z + 0.5) * length(MODEL_MATRIX[2].xyz);
+	float end = VERTEX.z + 0.5;
+	float kind_at = floor(INSTANCE_CUSTOM.z + 0.001);
+	depth = mix((INSTANCE_CUSTOM.z - kind_at) * 2.0, INSTANCE_CUSTOM.y, end);
+	kind = vec3(kind_at == 1.0 ? 1.0 : 0.0, kind_at == 2.0 ? 1.0 : 0.0, fract(INSTANCE_CUSTOM.w) / 0.9);
+	laid = INSTANCE_CUSTOM.x;
+	float pitch = max(floor(INSTANCE_CUSTOM.w), 1.0) * 0.01;
+	at = vec2(VERTEX.x * 2.0 * SPREAD, COLOR.w + end * length(MODEL_MATRIX[2].xyz) / pitch);
+	ground = MODEL_MATRIX[3].xyz + MODEL_MATRIX[2].xyz * VERTEX.z + mix(COLOR.xyz, MODEL_MATRIX[0].xyz, end) * VERTEX.x * SPREAD;
+	vec3 v = (VIEW_MATRIX * vec4(ground, 1.0)).xyz;
 	// The same place on screen, a touch nearer the eye, so the ground never swallows it.
-	vec3 v = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	POSITION = PROJECTION_MATRIX * vec4(v * 0.985, 1.0);
+	float d = length(v);
+	POSITION = PROJECTION_MATRIX * vec4(v * (1.0 - min(d * 0.018, 0.4) / max(d, 0.01)), 1.0);
+}
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float lumps(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
 void fragment() {
-	float x = abs(UV.x * 2.0 - 1.0);
-	float bars = smoothstep(0.35, 0.6, abs(fract(metres * 5.0 + x * 0.8) * 2.0 - 1.0));
-	float edge = smoothstep(1.0, 0.75, x);
-	float fade = 1.0 - smoothstep(0.35, 1.0, (now - mark.x) / life);
-	float far = 1.0 - smoothstep(60.0, 140.0, length(VERTEX));
-	vec3 pressed = mix(mix(vec3(0.42, 0.38, 0.36), vec3(0.3, 0.28, 0.27), mark.z), vec3(0.68, 0.73, 0.82), mark.w);
-	ALBEDO = mix(vec3(1.0), pressed, edge * mix(bars, 1.0, 0.45) * mark.y * fade * far);
+	float wet = kind.x;
+	float snow = kind.y;
+	float smear = kind.z;
+	vec2 g = mod(ground.xz, 512.0);
+	float rough = lumps(g * 9.0) * 0.6 + lumps(g * 23.0) * 0.4;
+	float x = abs(at.x) + (rough - 0.5) * 0.22;   // crumbled edges
+	float inside = 1.0 - smoothstep(0.88, 1.02, x);
+	float rim = smoothstep(0.92, 1.08, x) * (1.0 - smoothstep(1.12, 1.36, x));
+	// Tread: slanted blocks from the middle out, the two halves half a step apart.
+	float step_at = at.y + abs(at.x) * 0.55 + (at.x > 0.0 ? 0.5 : 0.0);
+	float saw = abs(fract(step_at) * 2.0 - 1.0);
+	float blocks = smoothstep(0.32, 0.55, saw) * smoothstep(0.03, 0.12, abs(at.x));
+	// Averages out where the blocks get smaller than a pixel, and where the tyre slid.
+	float blur = clamp(fwidth(at.y) * 1.6, 0.0, 1.0);
+	blocks = mix(blocks, 0.5, max(blur, smoothstep(0.15, 0.7, smear)));
+	float streaks = lumps(vec2(at.x * 7.0, at.y * 0.25)) * smear;
+
+	vec3 floor_col = mix(mix(vec3(0.74, 0.70, 0.67), vec3(0.62, 0.60, 0.58), wet), vec3(0.74, 0.79, 0.86), snow);
+	vec3 block_col = mix(mix(vec3(0.46, 0.41, 0.38), vec3(0.34, 0.32, 0.31), wet), vec3(0.50, 0.57, 0.68), snow);
+	vec3 pressed = mix(floor_col, block_col, clamp(blocks + streaks * 0.35 - 0.1 * smear, 0.0, 1.0));
+	pressed *= 0.92 + 0.16 * rough;
+	vec3 raised = vec3(mix(1.13, 1.05, snow));
+
+	float age = 1.0 - smoothstep(0.45, 1.0, (now - laid) / life);
+	float far = 1.0 - smoothstep(80.0, 160.0, length(VERTEX));
+	float show = depth * age * far;
+	ALBEDO = mix(vec3(1.0), pressed, inside * show) * mix(vec3(1.0), raised, rim * show * (0.5 + 0.5 * rough));
 }

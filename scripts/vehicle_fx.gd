@@ -98,65 +98,77 @@ func _mud_emitter() -> GPUParticles3D:
 	return p
 
 
-## Where the exhaust comes out. The model marks one pipe; twin pipes and stacks get the other
-## by mirroring it.
-func _pipes() -> Array[Vector3]:
-	var anchor := vehicle.find_child("fx_exhaust", true, false) as Node3D
-	var pos := Vector3(0.0, 0.6, vehicle.def.box.z * 0.5)
-	if anchor:
-		pos = vehicle.to_local(anchor.global_position)
-	var out: Array[Vector3] = [pos]
-	for twin in ["part_exhaust_l", "part_stack_l"]:
-		if vehicle.find_child(twin, true, false):
-			out.append(Vector3(-pos.x, pos.y, pos.z))
+## The pipes' mouths, as marked in the model (exhaust() in tools/blender/common.py): Y points out
+## of the pipe and the scale is its radius.
+func _pipes() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for n in ["fx_exhaust", "fx_exhaust_l"]:
+		var mouth := vehicle.find_child(n, true, false) as Node3D
+		if mouth:
+			out.append(mouth)
 	return out
 
 
-## The boost flame: a cone per pipe, a light on the ground behind, and, for the player, the
-## air shivering over it.
+## The boost flame: a tongue and a glow in the mouth of each pipe, a light on the ground, and,
+## for the player, the air shivering over it. All of it hangs on the model's own pipe, so it
+## goes wherever the body leans, squats and sways.
 func _build_flames() -> void:
 	var pipes := _pipes()
-	var up := pipes[0].y > 1.8   # stacks point at the sky
-	var sideways: bool = absf(pipes[0].x) > 0.9 and not up   # the rally car's side exit
-	var dir := Vector3(0.0, 1.0, 0.35) if up else Vector3(0.9, 0.05, 1.0) if sideways else Vector3(0.0, 0.12, 1.0)
-	dir = dir.normalized()
-	var cone := CylinderMesh.new()
-	cone.bottom_radius = 0.13
-	cone.top_radius = 0.05
-	cone.height = 1.25
-	cone.radial_segments = 14
-	cone.rings = 10
-	cone.cap_top = false
-	cone.cap_bottom = false
-	cone.material = FxLib.shader("res://shaders/exhaust_flame.gdshader")
-	for p in pipes:
+	if pipes.is_empty():
+		return
+	for mouth in pipes:
+		var radius := mouth.transform.basis.y.length()
+		# Out of the pipe's scale, so everything below is in metres.
 		var root := Node3D.new()
-		root.position = p
-		root.basis = Basis(Quaternion(Vector3.UP, dir))
+		root.scale = Vector3.ONE / radius
+		mouth.add_child(root)
+		var reach := 0.65 + radius * 7.0
+		var cone := CylinderMesh.new()
+		cone.bottom_radius = radius * 0.95
+		cone.top_radius = radius * 0.5
+		cone.height = reach
+		cone.radial_segments = 16
+		cone.rings = 14
+		cone.cap_top = false
+		cone.cap_bottom = false
+		cone.material = FxLib.shader("res://shaders/exhaust_flame.gdshader")
 		var mi := MeshInstance3D.new()
 		mi.mesh = cone
-		mi.position = Vector3.UP * cone.height * 0.5
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visible = false
-		root.add_child(mi)
-		vehicle.add_child.call_deferred(root)
-		_flames.append(mi)
+		mi.position = Vector3.UP * (reach * 0.5 - radius * 0.4)   # rooted just inside the pipe
+		mi.extra_cull_margin = 1.0
+		mi.set_instance_shader_parameter("reach", reach)
+		_add_flame(root, mi)
+		var glow := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE * radius * 6.5
+		q.material = FxLib.shader("res://shaders/exhaust_glow.gdshader")
+		glow.mesh = q
+		glow.position = Vector3.UP * radius * 0.8
+		_add_flame(root, glow)
+	var first: Node3D = _flames[0].get_parent()
 	_flame_light = OmniLight3D.new()
 	_flame_light.light_color = Color(1.0, 0.55, 0.22)
-	_flame_light.omni_range = 8.0
+	_flame_light.omni_range = 7.0
 	_flame_light.light_energy = 0.0
 	_flame_light.visible = false
-	_flame_light.position = Vector3(0.0, pipes[0].y, pipes[0].z) + dir * 1.9
-	vehicle.add_child.call_deferred(_flame_light)
+	_flame_light.position = Vector3.UP * 0.7
+	first.add_child(_flame_light)
 	if vehicle.is_player:
 		_haze = MeshInstance3D.new()
 		var q := QuadMesh.new()
-		q.size = Vector2(1.4, 1.1)
+		q.size = Vector2(1.1, 0.9)
 		q.material = FxLib.shader("res://shaders/heat_haze.gdshader")
 		_haze.mesh = q
 		_haze.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_haze.position = Vector3(0.0, pipes[0].y + 0.35, pipes[0].z) + dir * 1.2
-		vehicle.add_child.call_deferred(_haze)
+		_haze.position = Vector3.UP * 1.0
+		first.add_child(_haze)
+
+
+func _add_flame(root: Node3D, mi: MeshInstance3D) -> void:
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	root.add_child(mi)
+	_flames.append(mi)
 
 
 ## Brake lights that work: this vehicle's own copy of the tail lamp glass.
@@ -252,11 +264,16 @@ func _process(delta: float) -> void:
 			clump = Color(clump.r * dim, clump.g * dim, clump.b * dim)
 			(mud.process_material as ParticleProcessMaterial).color = clump
 	_power = move_toward(_power, 1.0 if v.boosting and not v.is_wrecked else 0.0, delta * 7.0)
+	# The wind of the vehicle's own speed drags the flames' tails back.
+	var wind := (-v.linear_velocity * 0.011).limit_length(0.5)
 	for f in _flames:
 		f.visible = _power > 0.01
-		f.set_instance_shader_parameter("power", _power)
-	_flame_light.visible = _power > 0.01
-	_flame_light.light_energy = _power * randf_range(0.8, 1.2)
+		if f.visible:
+			f.set_instance_shader_parameter("power", _power)
+			f.set_instance_shader_parameter("wind", wind)
+	if _flame_light:
+		_flame_light.visible = _power > 0.01
+		_flame_light.light_energy = _power * randf_range(0.8, 1.2)
 	if _haze:
 		_haze.visible = _power > 0.01
 		_haze.set_instance_shader_parameter("strength", _power * 0.5)

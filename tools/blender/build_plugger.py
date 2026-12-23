@@ -164,5 +164,6 @@ join("body", body)
 join_parts()
 for (name, sx, sy) in (("wheel_fl", -1, FY), ("wheel_fr", 1, FY), ("wheel_rl", -1, RY), ("wheel_rr", 1, RY)):
     tyre_wheel(name, (sx * TX, sy, R), R, 0.62, tread="ag", lugs=16, rim="steel", rim_role="white", spokes=8, beadlock="black", rim_ratio=0.52, dish=0.18, bolt_count=20)
-empty("fx_exhaust", (0.75, bed_y + 0.68, FLOOR + 2.14))
+for s, tag in ((1, ""), (-1, "_l")):
+    exhaust("fx_exhaust" + tag, (s * 0.75, bed_y + 0.7, FLOOR + 2.12), (0, -0.78, 0.62), 0.075)
 export(os.path.abspath(out))

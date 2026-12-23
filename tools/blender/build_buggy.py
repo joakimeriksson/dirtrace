@@ -163,5 +163,6 @@ tyre_wheel("wheel_fl", (-0.95, FY, FR), FR, 0.3, tread="block", lugs=22, spokes=
 tyre_wheel("wheel_fr", (0.95, FY, FR), FR, 0.3, tread="block", lugs=22, spokes=6)
 tyre_wheel("wheel_rl", (-1.0, RY, RR), RR, 0.42, tread="block", lugs=24, spokes=6, dish=0.3)
 tyre_wheel("wheel_rr", (1.0, RY, RR), RR, 0.42, tread="block", lugs=24, spokes=6, dish=0.3)
-empty("fx_exhaust", (0.6, -1.9, 1.15))
+for s, tag in ((1, ""), (-1, "_l")):
+    exhaust("fx_exhaust" + tag, (s * 0.6, -1.935, 1.147), (0, -0.94, 0.342), 0.055)
 export(os.path.abspath(out))

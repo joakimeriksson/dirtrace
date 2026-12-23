@@ -248,12 +248,14 @@ func _xform_to_visual(node: Node3D) -> Transform3D:
 
 func _make_wheel(spec: Dictionary, node: Node3D, center: Vector3) -> Dictionary:
 	var radius: float = def.wheel_radius
+	var width := radius * 0.62
 	if node:
 		var mi := node if node is MeshInstance3D else node.find_child("*", true, false) as MeshInstance3D
 		if mi is MeshInstance3D and (mi as MeshInstance3D).mesh:
 			var size := (mi as MeshInstance3D).mesh.get_aabb().size
 			if maxf(size.y, size.z) > 0.1:
 				radius = maxf(size.y, size.z) * 0.5 * node.scale.y
+				width = size.x * 0.85   # the tread, without the hub and the shoulders
 	var q := PhysicsRayQueryParameters3D.new()
 	q.collision_mask = 1
 	q.exclude = [get_rid()]
@@ -264,6 +266,7 @@ func _make_wheel(spec: Dictionary, node: Node3D, center: Vector3) -> Dictionary:
 		"base": node.transform if node else Transform3D.IDENTITY,
 		"mount": center + Vector3.UP * (def.rest - _static_comp),
 		"radius": radius,
+		"width": clampf(width, 0.1, radius * 1.1),
 		"steer": spec.steer,
 		"drive": spec.drive,
 		"query": q,

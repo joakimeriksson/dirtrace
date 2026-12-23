@@ -207,5 +207,6 @@ tyre_wheel("wheel_fl", (-1.2, FY, R), R, 0.46, tread="mt", lugs=20, rim="steel",
 tyre_wheel("wheel_fr", (1.2, FY, R), R, 0.46, tread="mt", lugs=20, rim="steel", rim_role="accent", spokes=8, beadlock="black", rim_ratio=0.55, bolt_count=20)
 tyre_wheel("wheel_rl", (-1.25, RY, R), R, 0.52, tread="mt", lugs=20, rim="steel", rim_role="accent", spokes=8, beadlock="black", rim_ratio=0.55, bolt_count=20)
 tyre_wheel("wheel_rr", (1.25, RY, R), R, 0.52, tread="mt", lugs=20, rim="steel", rim_role="accent", spokes=8, beadlock="black", rim_ratio=0.55, bolt_count=20)
-empty("fx_exhaust", (0.95, CAB_B - 0.42, 3.1))
+for s, tag in ((1, ""), (-1, "_l")):
+    exhaust("fx_exhaust" + tag, (s * 0.95, CAB_B - 0.43, 3.12), (0, -0.7, 0.7), 0.09)
 export(os.path.abspath(out))

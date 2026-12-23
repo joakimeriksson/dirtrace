@@ -50,8 +50,8 @@ for k in range(5):
 body.append(box("skid", (0.46, 1.0, 0.03), (0, 0.15, 0.27), "alloy", bev=0.01))
 # Exhaust: out of the head, under the seat, up behind the rider into a silencer.
 body.append(bent_tube("pipe", [(0.06, 0.2, 0.66), (0.16, 0.05, 0.62), (0.22, -0.4, 0.66), (0.24, -0.78, 0.86)], 0.035, "chrome", res=2))
-body.append(cyl("silencer", 0.06, 0.34, (0.24, -0.82, 0.92), "alloy", rot=(math.radians(-60), 0, 0), verts=14))
-body.append(cyl("silencer_cap", 0.062, 0.04, (0.24, -0.97, 1.0), "black", rot=(math.radians(-60), 0, 0), verts=14))
+body.append(cyl("silencer", 0.06, 0.34, (0.24, -0.82, 0.92), "alloy", rot=(math.radians(60), 0, 0), verts=14))
+body.append(cyl("silencer_cap", 0.062, 0.04, (0.24, -0.97, 1.0), "black", rot=(math.radians(60), 0, 0), verts=14))
 
 # Bodywork. Front: a nose between two arched fenders, with the number plate and lamps.
 nose = Shell("nose", [
@@ -129,5 +129,5 @@ tyre_wheel("wheel_fl", (-FX, FY, FR), FR, 0.22, tread="block", lugs=18, spokes=5
 tyre_wheel("wheel_fr", (FX, FY, FR), FR, 0.22, tread="block", lugs=18, spokes=5, rim_ratio=0.56)
 tyre_wheel("wheel_rl", (-RX, RY, RR), RR, 0.28, tread="mt", lugs=16, spokes=5, rim_ratio=0.56, dish=0.3)
 tyre_wheel("wheel_rr", (RX, RY, RR), RR, 0.28, tread="mt", lugs=16, spokes=5, rim_ratio=0.56, dish=0.3)
-empty("fx_exhaust", (0.24, -0.98, 1.0))
+exhaust("fx_exhaust", (0.24, -0.988, 1.01), (0, -0.866, 0.5), 0.052)
 export(os.path.abspath(out))

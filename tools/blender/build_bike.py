@@ -48,10 +48,10 @@ for k in range(4):
     body.append(box(f"fin{k}", (0.24, 0.22, 0.012), (0, 0.24 - k * 0.01, 0.6 + k * 0.04), "alloy", rot=(math.radians(15), 0, 0), bev=0))
 body.append(orient(cyl("clutch", 0.11, 0.05, (0, 0, 0), "gold", verts=20, bev=0.01), (0.12, 0.08, 0.42), (1, 0, 0)))
 body.append(orient(cyl("ignition", 0.1, 0.04, (0, 0, 0), "dark", verts=20, bev=0.01), (-0.12, 0.12, 0.42), (-1, 0, 0)))
-part("pipe", bent_tube("header", [(0, 0.34, 0.74), (0.06, 0.44, 0.64), (0.1, 0.36, 0.44), (0.14, 0.05, 0.42), (0.16, -0.22, 0.62)], 0.032, "chrome", res=2))
-part("pipe", cyl("silencer", 0.07, 0.44, (0.17, -0.55, 0.84), "alloy", rot=(math.radians(-62), 0, 0), verts=16))
-part("pipe", cyl("silencer_cap", 0.072, 0.05, (0.18, -0.76, 0.95), "black", rot=(math.radians(-62), 0, 0), verts=16))
-part("pipe", cyl("silencer_band", 0.074, 0.03, (0.17, -0.44, 0.78), "black", rot=(math.radians(-62), 0, 0), verts=16))
+part("pipe", bent_tube("header", [(0, 0.34, 0.74), (0.06, 0.44, 0.64), (0.1, 0.36, 0.44), (0.14, 0.05, 0.42), (0.16, -0.22, 0.64), (0.17, -0.38, 0.75)], 0.032, "chrome", res=2))
+part("pipe", cyl("silencer", 0.07, 0.44, (0.17, -0.55, 0.84), "alloy", rot=(math.radians(62), 0, 0), verts=16))
+part("pipe", cyl("silencer_cap", 0.072, 0.05, (0.18, -0.76, 0.95), "black", rot=(math.radians(62), 0, 0), verts=16))
+part("pipe", cyl("silencer_band", 0.074, 0.03, (0.17, -0.44, 0.78), "black", rot=(math.radians(62), 0, 0), verts=16))
 
 # Plastics: tank, radiator shrouds with the sponsor, the long flat seat, side number plates,
 # the rear fender sweeping up to the tail lamp.
@@ -131,5 +131,5 @@ join("body", body)
 join_parts()
 tyre_wheel("wheel_f", (0, FY, R), R, 0.16, tread="mx", lugs=20, rim="wire", rim_role="black", spokes=28, rim_ratio=0.74, beadlock=None, outward=0, hub_role="alloy")
 tyre_wheel("wheel_r", (0, RY, R), R, 0.2, tread="mx", lugs=20, rim="wire", rim_role="black", spokes=28, rim_ratio=0.7, beadlock=None, outward=0, hub_role="alloy")
-empty("fx_exhaust", (0.18, -0.78, 0.94))
+exhaust("fx_exhaust", (0.18, -0.782, 0.962), (0, -0.88, 0.47), 0.06)
 export(os.path.abspath(out))

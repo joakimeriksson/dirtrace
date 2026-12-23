@@ -215,6 +215,16 @@ def empty(name, loc, parent=None):
     return e
 
 
+def exhaust(name, mouth, direction, radius):
+    """Marks a pipe's mouth for the flame: the empty's Z (Y in the game) points out of the pipe,
+    and its scale is the pipe's radius in metres."""
+    e = empty(name, mouth)
+    e.rotation_mode = "QUATERNION"
+    e.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(Vector(direction).normalized())
+    e.scale = (radius, radius, radius)
+    return e
+
+
 def export(path):
     bpy.ops.object.select_all(action="DESELECT")
     bpy.ops.export_scene.gltf(
