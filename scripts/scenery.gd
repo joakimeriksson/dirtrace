@@ -28,6 +28,9 @@ func build(p_race) -> void:
 	_scrapwalls(props.get("scrapwall", []))
 	_wrecks(props.get("wreck", []))
 	_gantry()
+	var roadside := Roadside.new()
+	add_child(roadside)
+	roadside.build(race)
 	festival = Festival.new()
 	festival.name = "Festival"
 	add_child(festival)
@@ -177,7 +180,7 @@ func _snow_rock_material() -> ShaderMaterial:
 
 
 ## Pines: snow-laden trees, each with a trunk collider, since the forest comes close to the
-## road in places. Thousands of them, so they're drawn as one MultiMesh per 192 m tile: a
+## road in places. Thousands of them, so they're drawn as one MultiMesh per 96 m tile: a
 ## tile out of view, or out of shadow range, is skipped whole.
 func _pines(list: Array) -> void:
 	if list.is_empty():
@@ -186,6 +189,7 @@ func _pines(list: Array) -> void:
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.95
 	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.set_meta("sound", "wood")
@@ -194,8 +198,11 @@ func _pines(list: Array) -> void:
 	trunk.radius = 0.4
 	trunk.height = 6.0
 	# Two shapes of tree: a tall narrow spruce and a fuller fir.
+	# Near ones have needled boughs; past NEAR the plain ones stand in for them.
 	var meshes := [pine_mesh(3, 0.32), pine_mesh(8, 0.42)]
-	const TILE := 192.0
+	var full := [bough_pine_mesh(3, 0.3), bough_pine_mesh(8, 0.38)]
+	const NEAR := 170.0
+	const TILE := 96.0
 	var tiles := {}   ## Vector3i(tile x, tile z, shape) -> [prop]
 	for i in list.size():
 		var b: Array = list[i]
@@ -218,11 +225,15 @@ func _pines(list: Array) -> void:
 			cs.shape = trunk
 			cs.position = pos + Vector3.UP * 3.0
 			body.add_child(cs)
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.material_override = mat
-		mmi.visibility_range_end = 1300.0
-		add_child(mmi)
+		var close := mm.duplicate() as MultiMesh
+		close.mesh = full[key.z]
+		for pair in [[mm, NEAR, 1300.0], [close, 0.0, NEAR]]:
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = pair[0]
+			mmi.material_override = mat
+			mmi.visibility_range_begin = pair[1]
+			mmi.visibility_range_end = pair[2]
+			add_child(mmi)
 
 
 ## A pine about 11 m tall: a dark trunk and stacked, drooping tiers of needles, each with snow
@@ -280,6 +291,55 @@ static func pine_mesh(seed: int, width: float) -> ArrayMesh:
 			st.add_vertex(hub)
 			st.add_vertex(a)
 			st.add_vertex(b)
+	st.generate_normals()
+	return st.commit()
+
+
+## The same tree seen close: whorls of separate drooping boughs, each a ridged spray of
+## needles with a toothed edge and a cushion of snow along its spine.
+static func bough_pine_mesh(seed: int, width: float) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var height := 11.0
+	for k in 7:
+		var a0 := TAU * k / 7.0
+		var a1 := TAU * (k + 1) / 7.0
+		st.set_color(Color(0.15, 0.1, 0.075))
+		for v in [Vector3(cos(a0) * 0.3, 0.0, sin(a0) * 0.3), Vector3(0, height * 0.9, 0), Vector3(cos(a1) * 0.3, 0.0, sin(a1) * 0.3)]:
+			st.add_vertex(v)
+	var dark := Color(0.025, 0.06, 0.04)
+	var green := Color(0.07, 0.15, 0.095)
+	var snow := Color(0.88, 0.92, 0.98)
+	var whorls := 13
+	for t in whorls:
+		var f := float(t) / (whorls - 1)
+		var y := lerpf(height - 0.35, 1.7, pow(f, 0.92))
+		var reach := maxf((height - y) * width, 0.3)
+		var boughs := 5 + int(f * 4.0)
+		for k in boughs:
+			var a := TAU * (k + rng.randf_range(-0.25, 0.25)) / boughs + t * 0.9
+			var out := Vector3(cos(a), 0.0, sin(a))
+			var across := Vector3(-out.z, 0.0, out.x)
+			var long := reach * rng.randf_range(0.8, 1.12)
+			var droop := long * rng.randf_range(0.28, 0.5)
+			var wide := long * 0.3 + 0.08
+			var white := rng.randf_range(0.55, 1.0)
+			var root := Vector3(0.0, y + long * 0.12, 0.0)
+			# The spine: out and down, lifting a little at the tip.
+			var mid := out * long * 0.55 + Vector3.UP * (y - droop * 0.45)
+			var tip := out * long + Vector3.UP * (y - droop * 0.8)
+			for s in [-1.0, 1.0]:
+				var e1: Vector3 = out * long * 0.32 + across * s * wide * 0.8 + Vector3.UP * (y - droop * 0.55)
+				var notch: Vector3 = out * long * 0.5 + across * s * wide * 0.5 + Vector3.UP * (y - droop * 0.62)
+				var e2: Vector3 = out * long * 0.74 + across * s * wide * 0.72 + Vector3.UP * (y - droop * 1.0)
+				var ridge := green.lerp(snow, white)
+				for tri in [[root, ridge, mid, ridge, e1, green], [e1, green, mid, ridge, notch, dark], [notch, dark, mid, ridge, e2, green], [e2, green, mid, ridge, tip, green.lerp(snow, white * 0.6)]]:
+					var order := [0, 1, 2] if s < 0.0 else [0, 2, 1]
+					for o in order:
+						st.set_color(tri[o * 2 + 1])
+						st.add_vertex(tri[o * 2])
 	st.generate_normals()
 	return st.commit()
 

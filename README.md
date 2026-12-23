@@ -42,7 +42,18 @@ they ease off when far ahead of you (Easy most, Hard not at all). The table is
   picks the branch, recovers from spins and getting lost.
 - `scripts/engine_audio.gd`, `sfx.gd`, `ambience.gd`: sound, from the brusverk (formerly
   gamesynth) GDExtension (`addons/gamesynth`, built from `~/work/gamesynth`), plus two model files in `audio/models/`.
-- `shaders/`: terrain, desert sky, vehicle paint and dirt overlay, banner, water.
+- `scripts/vehicle_fx.gd`, `tyre_marks.gd`, `roadside.gd`, `grit.gd`: dust, clods, boost flames and
+  brake lights; the tracks wheels leave; grass, scrub, stones and dust devils; sand on the wind.
+- `shaders/`: terrain, sky, vehicle paint and dirt overlay, dust and fire puffs, flames, plants,
+  banner, water.
+
+Look settings in a track's `env`: sky and light colours, `cumulus`, `band_pale`/`band_deep` (cliff
+layers), `wetness` (mud and puddles on the road), `dust_tint`, `plants`, `dust_devils`,
+`tone_shadow`. They live in `tools/track/<name>.json` and are copied into `tracks/<id>/track.json`
+by the baker.
+
+After pulling new models or textures, run `godot --headless --path . --import` (or open the
+editor once): running the game alone keeps showing the old imported ones.
 
 ## The festival
 

@@ -40,10 +40,7 @@ func setup(camera: Camera3D, intensity: float) -> void:
 	process_material = m
 	var q := QuadMesh.new()
 	q.size = Vector2(0.07, 0.07)
-	var mat := FxLib.billboard("dust").duplicate() as StandardMaterial3D
-	mat.proximity_fade_enabled = false
-	mat.albedo_color = Color(1.4, 1.45, 1.5)
-	q.material = mat
+	q.material = FxLib.billboard("flake")
 	draw_pass_1 = q
 	_last = camera.global_position
 

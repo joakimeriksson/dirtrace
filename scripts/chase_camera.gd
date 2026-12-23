@@ -7,14 +7,14 @@ extends Camera3D
 ## `look_back` swings it round; `camera_toggle` cycles chase / far chase / bumper.
 
 @export var target: Vehicle
-@export var distance := 7.0
-@export var height := 2.4
+@export var distance := 5.7
+@export var height := 2.05
 @export var look_ahead := 8.0
 @export var follow_speed := 9.0
 @export var focus_follow := 7.0    ## how quickly the framing follows the vehicle up and down
 @export var height_follow := 5.0   ## how quickly the camera itself rises and falls
 @export var turn_follow := 3.5
-@export var base_fov := 70.0
+@export var base_fov := 68.0
 @export var speed_fov := 22.0
 @export var shake_strength := 0.35
 

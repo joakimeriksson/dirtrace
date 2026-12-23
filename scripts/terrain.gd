@@ -82,11 +82,14 @@ func _build_mesh(far: PackedFloat32Array, splat_tex: Texture2D, info: Dictionary
 	_material.set_shader_parameter("far_res", far_res)
 	_material.set_shader_parameter("grid_half", CELLS / 2.0)
 	var look: Dictionary = info.get("env", {})
-	for key in ["strata_tint", "ground_tint", "road_tint", "far_color"]:
+	for key in ["strata_tint", "ground_tint", "road_tint", "far_color", "band_pale", "band_deep"]:
 		if look.has(key):
 			_material.set_shader_parameter(key, Color(look[key][0], look[key][1], look[key][2]))
 	if look.has("tint_strength"):
 		_material.set_shader_parameter("tint_strength", float(look.tint_strength))
+	for key in ["wetness", "bands"]:
+		if look.has(key):
+			_material.set_shader_parameter(key, float(look[key]))
 	var full := _level_mesh(false)
 	var ring := _level_mesh(true)
 	for level in LEVELS:
@@ -97,7 +100,8 @@ func _build_mesh(far: PackedFloat32Array, splat_tex: Texture2D, info: Dictionary
 		# The shader sets every vertex's height, so the real bounds are unknown: never cull it.
 		var half := CELLS / 2.0 + 1.0
 		mi.custom_aabb = AABB(Vector3(-half, -300.0, -half), Vector3(half * 2.0, 1500.0, half * 2.0))
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# Sun shadows end 450 m out; the last two levels start past 600 m and only cost time there.
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level < LEVELS - 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		# The levels jump from one lattice position to the next: never slide between them.
 		mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		mi.set_instance_shader_parameter("morph", 1.0 if level < LEVELS - 1 else 0.0)

@@ -94,6 +94,10 @@ func setup(p_race: Race) -> void:
 		pin(help, Vector2(0, 1), Vector2(48, -60), Vector2(1400, 30))
 		help.modulate.a = 0.7
 		help.text = "R2 / W gas  ·  L2 / S brake+reverse  ·  left stick / A D steer  ·  ✕ / SHIFT boost  ·  □ / SPACE handbrake  ·  right stick / I K pitch in the air  ·  △ / R reset  ·  L1 / C look back  ·  OPTIONS / ESC pause"
+		# It runs under the boost gauge: enough to read before the start, then out of the way.
+		var tw := help.create_tween()
+		tw.tween_interval(14.0)
+		tw.tween_property(help, "modulate:a", 0.0, 1.5)
 
 
 ## Pin a control to a corner of the screen: `anchor` is (0..1, 0..1), `ofs` and `size` in pixels

@@ -40,7 +40,7 @@ const BUGGY := {
 	## `combustion` preset it replaced.
 	"engine": ["piston", "Blown V8", {"engine/closed_quiet_db": 6.0}, -1.0],   # blown drag V8; quieter off the throttle, so flat out hits harder
 	"gears": 5,
-	"paint": Color(0.1, 0.3, 0.45),
+	"paint": Color(0.06, 0.34, 0.62),
 }
 
 const RIG := {

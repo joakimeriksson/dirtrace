@@ -20,6 +20,9 @@ static func build(parent: Node, look: Dictionary = {}) -> void:
 	for key in ["zenith", "horizon", "haze"]:
 		if look.has(key):
 			sky_mat.set_shader_parameter(key, _color(look, key, Color.WHITE))
+	sky_mat.set_shader_parameter("cumulus", float(look.get("cumulus", 0.45)))
+	if look.has("cloud_shade"):
+		sky_mat.set_shader_parameter("cloud_shade", _color(look, "cloud_shade", Color.WHITE))
 	sky_mat.set_shader_parameter("overcast", float(look.get("clouds", 0.0)))
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -44,17 +47,25 @@ static func build(parent: Node, look: Dictionary = {}) -> void:
 	env.glow_hdr_threshold = 1.2
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = _color(look, "fog_color", Color(0.86, 0.66, 0.48))
+	env.fog_light_color = _color(look, "fog_color", Color(0.78, 0.68, 0.6))
 	env.fog_light_energy = 1.0
 	env.fog_sun_scatter = 0.35
 	env.fog_density = float(look.get("fog_density", 0.00045))
-	env.fog_aerial_perspective = 0.5
+	env.fog_aerial_perspective = 0.7
 	env.fog_sky_affect = 0.25
 	env.fog_height = 30.0
 	env.fog_height_density = 0.004
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 1.1
+	env.adjustment_saturation = float(look.get("saturation", 1.06))
+	# Split toning: cool the shadows, warm the lights, so a track that is all one earth colour
+	# still has two sides to its picture.
+	var tone := Gradient.new()
+	tone.offsets = PackedFloat32Array([0.0, 0.3, 0.7, 1.0])
+	tone.colors = PackedColorArray([Color(0.0, 0.006, 0.02), _color(look, "tone_shadow", Color(0.275, 0.3, 0.335)), Color(0.71, 0.7, 0.685), Color(1.0, 0.985, 0.95)])
+	var lut := GradientTexture1D.new()
+	lut.gradient = tone
+	env.adjustment_color_correction = lut
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
@@ -65,6 +76,8 @@ static func build(parent: Node, look: Dictionary = {}) -> void:
 	sun.rotation_degrees = Vector3(-float(look.get("sun_elevation", 24.0)), float(look.get("sun_azimuth", -125.0)), 0.0)
 	apply_shadows(sun, Settings.get_value("video/shadows"))
 	parent.add_child(sun)
+	var sky_light := env.ambient_light_color.srgb_to_linear().lerp(_color(look, "horizon", Color(0.92, 0.72, 0.52)).srgb_to_linear(), 0.4)
+	FxLib.set_sun(sun, sky_light * env.ambient_light_energy * 0.7)
 	# Fill: soft light from the sky on the side away from the sun, no shadows, so things in
 	# shadow keep their shape instead of going flat.
 	var fill := DirectionalLight3D.new()

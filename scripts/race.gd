@@ -68,6 +68,13 @@ func _ready() -> void:
 		var snow := Snowfall.new()
 		add_child(snow)
 		snow.setup(camera, float(look.snowfall))
+	else:
+		var grit := Grit.new()
+		add_child(grit)
+		grit.setup(camera)
+	var marks := TyreMarks.new()
+	add_child(marks)
+	marks.setup(vehicles)
 	hud = preload("res://scripts/hud.gd").new()
 	hud.name = "HUD"
 	add_child(hud)
@@ -149,6 +156,10 @@ func _spawn_vehicles() -> void:
 		v.add_child(ea)
 		var fx := VehicleFx.new()
 		fx.name = "Fx"
+		fx.damp = float(track.env.get("wetness", 0.0))
+		if track.env.has("dust_tint"):
+			var tint: Array = track.env.dust_tint
+			fx.dust_tint = Color(tint[0], tint[1], tint[2])
 		v.add_child(fx)
 		v.wrecked.connect(_on_wrecked.bind(v))
 		v.landed.connect(_on_landed.bind(v))

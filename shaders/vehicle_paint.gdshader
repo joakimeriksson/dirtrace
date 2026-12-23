@@ -43,13 +43,16 @@ void fragment() {
 	float painted = 1.0 - smoothstep(0.65 + bar, 0.825 + bar, rusty);
 	painted *= 1.0 - smoothstep(0.75, 0.9, fine_rust) * 0.7 * min(wear * 2.0, 1.0);   // keep the sharp pits
 	float lum = dot(tex, vec3(0.3, 0.55, 0.15));
-	vec3 col = mix(tex * vec3(0.9, 0.8, 0.75), paint * (0.55 + 0.6 * lum), painted);
+	vec3 col = mix(tex * vec3(0.9, 0.8, 0.75), paint * (0.82 + 0.4 * lum), painted);
 	ALBEDO = col;
-	ROUGHNESS = mix(rough, 0.3, painted * 0.75);
-	METALLIC = mix(0.35, 0.1, painted);
+	ROUGHNESS = mix(rough, 0.24, painted * 0.85);
+	METALLIC = mix(0.35, 0.22, painted);
+	// Paint deepens looking straight at it and brightens at the rim, like a real sprayed coat.
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	ALBEDO = mix(ALBEDO, ALBEDO * 1.5 + 0.04, rim * painted);
 	// A light clear coat on the painted parts: crisp highlights that read on camera.
-	CLEARCOAT = painted * 0.6;
-	CLEARCOAT_ROUGHNESS = 0.25;
+	CLEARCOAT = painted;
+	CLEARCOAT_ROUGHNESS = 0.12;
 	NORMAL_MAP = tn;
-	NORMAL_MAP_DEPTH = 0.6;
+	NORMAL_MAP_DEPTH = mix(0.6, 0.18, painted);
 }

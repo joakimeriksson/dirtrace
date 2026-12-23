@@ -23,73 +23,30 @@
   "props": 0.7
  },
  "env": {
-  "snow": true,
-  "snowfall": 1.0,
-  "sun_elevation": 30,
-  "sun_azimuth": 160,
-  "sun_color": [
-   0.9,
-   0.93,
-   1.0
-  ],
-  "sun_energy": 1.35,
-  "ambient": 1.1,
-  "zenith": [
-   0.36,
-   0.42,
-   0.52
-  ],
-  "horizon": [
-   0.72,
-   0.76,
-   0.82
-  ],
-  "haze": [
-   0.8,
-   0.83,
-   0.88
-  ],
-  "fog_color": [
-   0.74,
-   0.78,
-   0.84
-  ],
-  "fog_density": 0.0022,
-  "exposure": 0.86,
-  "clouds": 1.0,
-  "fill": 0.35,
-  "fill_color": [
-   0.7,
-   0.78,
-   0.95
-  ],
-  "bounce_color": [
-   0.72,
-   0.78,
-   0.88
-  ],
-  "strata_tint": [
-   0.78,
-   0.8,
-   0.86
-  ],
-  "tint_strength": 0.15,
-  "ground_tint": [
-   0.95,
-   0.97,
-   1.02
-  ],
-  "road_tint": [
-   0.86,
-   0.88,
-   0.92
-  ],
-  "far_color": [
-   0.78,
-   0.82,
-   0.88
-  ]
- },
+    "snow": true,
+    "snowfall": 1.0,
+    "sun_elevation": 30,
+    "sun_azimuth": 160,
+    "sun_color": [0.9, 0.93, 1.0],
+    "sun_energy": 1.35,
+    "ambient": 1.1,
+    "zenith": [0.36, 0.42, 0.52],
+    "horizon": [0.72, 0.76, 0.82],
+    "haze": [0.8, 0.83, 0.88],
+    "fog_color": [0.74, 0.78, 0.84],
+    "fog_density": 0.0022,
+    "exposure": 0.86,
+    "clouds": 1.0,
+    "fill": 0.35,
+    "fill_color": [0.7, 0.78, 0.95],
+    "bounce_color": [0.72, 0.78, 0.88],
+    "strata_tint": [0.78, 0.8, 0.86],
+    "tint_strength": 0.15,
+    "ground_tint": [0.95, 0.97, 1.02],
+    "road_tint": [0.86, 0.88, 0.92],
+    "far_color": [0.78, 0.82, 0.88],
+    "plants": 0.7
+  },
  "main": [
   [
    -80,
