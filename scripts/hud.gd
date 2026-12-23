@@ -202,7 +202,7 @@ func flash_countdown(text: String) -> void:
 
 
 func wrecked(reason: String) -> void:
-	var sub := "ENGINE BLEW" if reason == "overheat" else ("ROLLED IT" if reason == "flipped" else "")
+	var sub: String = "ENGINE BLEW" if reason == "overheat" else {"flipped": "ROLLED IT", "fell": "OFF THE MOUNTAIN"}.get(reason, "")
 	_show_center("WRECKED!", sub, 1.8, HOT)
 
 

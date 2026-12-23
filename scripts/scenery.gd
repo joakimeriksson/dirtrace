@@ -35,6 +35,10 @@ func build(p_race) -> void:
 	festival.name = "Festival"
 	add_child(festival)
 	festival.build(race)
+	var mountain := Mountain.new()
+	mountain.name = "Mountain"
+	add_child(mountain)
+	mountain.build(race, festival)
 
 
 func _tex(name: String, map: String) -> Texture2D:
@@ -60,7 +64,7 @@ func _materials() -> void:
 	if race.terrain.snowy:
 		_rock_mat = null
 	else:
-		_rock_mat = _pbr("rock_boulder_cracked", 6.0, Color(1.0, 0.92, 0.85))
+		_rock_mat = _pbr("rock_boulder_cracked", 6.0, WorldEnv._color(race.track.env, "rock_tint", Color(1.0, 0.92, 0.85)))
 	_rust_mat = _pbr("rusty_metal_02", 2.5)
 	_rust_mat.metallic = 0.4
 	_iron_mat = _pbr("rusty_corrugated_iron", 3.0)

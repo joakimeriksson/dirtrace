@@ -33,6 +33,7 @@ uniform float wetness = 0.0;      // 0 dry; 1 a road under water: dark ruts, pud
 uniform vec3 band_pale : source_color = vec3(0.90, 0.74, 0.55);   // the cliffs' beds of stone
 uniform vec3 band_deep : source_color = vec3(0.50, 0.24, 0.19);
 uniform float bands = 0.65;
+uniform float snowline = 100000.0;   // snow lies above this height, on all but the steep faces
 
 varying vec3 world_pos;
 varying float fine_weight;
@@ -270,7 +271,9 @@ void fragment() {
 			float bed = vnoise(vec2(y * 0.34, 3.0)) * 0.6 + vnoise(vec2(y * 1.3, 9.0)) * 0.4;
 			float lum = dot(c.rgb, vec3(0.3, 0.55, 0.15));
 			vec3 dyed = mix(band_deep, band_pale, smoothstep(0.32, 0.68, bed)) * (0.35 + lum * 2.1);
-			c.rgb = mix(c.rgb, dyed, bands);
+			// Mountains seen across a valley are one mass of rock, not a stack of stripes.
+			float near_bands = snowline < 90000.0 ? 1.0 - 0.75 * smoothstep(300.0, 1100.0, dist) : 1.0;
+			c.rgb = mix(c.rgb, mix(mix(band_deep, band_pale, 0.45) * (0.35 + lum * 2.1), dyed, near_bands), bands);
 		}
 		if (snowy) {
 			// Cold grey granite, with snow caught on every ledge and bump that faces up.
@@ -284,13 +287,28 @@ void fragment() {
 		wn = normalize(mix(wn, cn, cliff));
 	}
 
+	// Snow on the heights: thick on the flats and ledges, blown and driven thin on the road.
+	float snow = 0.0;
+	if (world_pos.y > snowline - 40.0) {
+		float ragged = (m - 0.5) * 34.0 + (vnoise(p / 7.0) - 0.5) * 14.0;
+		snow = smoothstep(-6.0, 16.0, world_pos.y - snowline + ragged);
+		snow *= smoothstep(0.52, 0.74, 0.16 * (1.0 - fine_weight) + mix(n.y, wn.y, 0.45) + (vnoise(p / 2.3) - 0.5) * 0.12);
+		float driven = smoothstep(0.62, 0.74, vnoise(p / 3.1) * 0.35 + vnoise(p / 11.0) * 0.35 + vnoise(p * 1.7) * 0.18 + col.r * 0.35 + 0.42 * smoothstep(0.6, 1.0, abs(across * 2.0 - 1.0)));
+		snow *= mix(1.0, driven * 0.85, road);
+		float grain = 0.93 + 0.07 * vnoise(p * 3.0);
+		col = mix(col, vec4(vec3(0.80, 0.85, 0.93) * grain, 0.75), snow);
+		wn = normalize(mix(wn, normalize(n + wn * 0.35), snow));
+	}
+
 	// Macro tint so distant ground isn't a uniform wash.
+	vec3 before = col.rgb;
 	col.rgb *= snowy ? mix(vec3(0.9, 0.92, 0.96), vec3(1.03, 1.03, 1.03), m) : mix(vec3(0.82, 0.78, 0.74), vec3(1.08, 1.0, 0.92), m);
 	col.rgb = mix(col.rgb, col.rgb * strata_tint * 1.3, tint_strength * (1.0 - road) * 0.5);
 	col.rgb *= mix(ground_tint, road_tint, road);
 	// Far away, ease off the high-frequency detail (it aliases) toward the macro colour.
 	float far_fade = smoothstep(400.0, 1600.0, dist);
 	col.rgb = mix(col.rgb, far_color * (0.8 + 0.4 * m), far_fade * 0.6);
+	col.rgb = mix(col.rgb, before, snow);
 	wn = normalize(mix(wn, n, far_fade));
 
 	ALBEDO = col.rgb;

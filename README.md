@@ -8,7 +8,7 @@ a split route and a mud crossing. Godot 4.7, GDScript.
 
 ```sh
 godot --path .                          # title -> track select -> garage -> race
-DR_TRACK=thunderhead godot --path . res://scenes/race.tscn   # rustback, thunderhead, sludge, frostbite
+DR_TRACK=thunderhead godot --path . res://scenes/race.tscn   # rustback, thunderhead, sludge, frostbite, skyfire
 godot --path . res://scenes/race.tscn   # straight into a race (buggy)
 DR_VEHICLE=bike godot --path . res://scenes/race.tscn
 ```
@@ -77,6 +77,20 @@ is packed snow, off it is deep powder, and the splat map's mud channel is ice (a
 Each vehicle class has its own grip on these: studded rally tyres and the rig's chains hold on
 ice, the plugger floats on powder, and a bike slides about. The AI slows for ice ahead.
 
+## Mountain track
+
+Skyfire Summit climbs over 200 m round the outside of a mountain, over the top above the clouds,
+and back down. What makes it a mountain is in its JSON and works for any track:
+
+- terrain `"style": "massif"`: the ground between the roads is filled in as one mountain, and
+  falls away outside them. `"stakes"` puts marker posts along the long drops.
+- a `bridge` feature: the baker carves a gorge under the road, and `scripts/mountain.gd` builds
+  a timber trestle across it with its own collider. The terrain is a heightmap with nothing
+  under it, so `Terrain.deck_at()` is what knows about bridge decks.
+- env `"snowline"` (snow above this height), `"cloud_sea"` (height of the clouds in the valleys)
+  and `"fall"` (this far below the road counts as a wreck; you go back to where you left it).
+- festival `"effigy": true`: the burning timber ibex.
+
 ## Rebuilding generated content
 
 ```sh
@@ -84,6 +98,7 @@ python3 tools/track/bake_track.py tools/track/rustback_ridge.json tracks/rustbac
 python3 tools/track/bake_track.py tools/track/thunderhead_mesa.json tracks/thunderhead
 python3 tools/track/bake_track.py tools/track/sludge_basin.json tracks/sludge
 python3 tools/track/bake_track.py tools/track/frostbite_pass.json tracks/frostbite
+python3 tools/track/bake_track.py tools/track/skyfire_summit.json tracks/skyfire
 python3 tools/fetch_textures.py           # CC0 textures from Poly Haven -> assets/textures/
 python3 tools/pack_terrain_textures.py    # -> assets/terrain/*.png and snow_*.png (git-ignored, needed to run)
 for v in buggy rally atv bike plugger rig; do

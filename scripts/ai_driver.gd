@@ -106,6 +106,12 @@ func _physics_process(delta: float) -> void:
 	var target_line := line
 	var ti := i + ahead
 	var on_branch: int = state.get("branch", -1)
+	if on_branch >= 0 and not _take[on_branch]:
+		# On a branch it had given up on (a reset can land it there), with the main road already
+		# out of reach: take the branch after all, not the cliff between the two.
+		var m: int = line.main_index[i]
+		if line.points[i].distance_to(track.main.points[track.main.nearest(line.points[i], m, 30)]) > (track.main.width[m] + line.width[i]) * 0.5 + 2.0:
+			_take[on_branch] = true
 	if on_branch >= 0 and not _take[on_branch] and i < 25:
 		# Drifted onto the start of a branch it didn't choose (the roads overlap there, and
 		# whichever is nearer counts): head back to the main line.

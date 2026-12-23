@@ -39,6 +39,7 @@ var _respawns := {}   ## vehicle -> [time, main index] of the last respawn
 var _countdown := 4.0
 var _route_log := OS.has_environment("DR_ROUTE_LOG")   ## print when racers take or leave a branch
 var _after_finish := 0.0
+var _fall := 0.0   ## a drop this far below the road is the end of you (0: you can climb back)
 
 
 func _ready() -> void:
@@ -50,6 +51,7 @@ func _ready() -> void:
 	add_child(terrain)
 	terrain.load_track(dir, track.info)
 	track.sample_surfaces(terrain)
+	_fall = float(track.env.get("fall", 0.0))
 	_build_water()
 	scenery = Scenery.new()
 	scenery.name = "Scenery"
@@ -243,6 +245,9 @@ func _physics_process(delta: float) -> void:
 			var b: int = st.get("branch", -1)
 			print("  ROUTE t=%.0f %s (%s) %s at main %d" % [race_time, v.racer_name, v.def.id, "onto " + track.branches[b].name if b >= 0 else "back on the main line", st.main])
 		v.frame_hint = st.main
+		# Over the edge of a mountain: no road down there to drive back to.
+		if _fall > 0.0 and not v.is_wrecked and v.global_position.y < track.line_of(st).points[st.index].y - _fall:
+			v.wreck("fell")
 		if v.grounded and not v.is_wrecked and absf(track.lateral(v.global_position, st)) < track.line_of(st).width[st.index] * 0.5 + 3.0:
 			_last_good[v] = st
 		# Lap counting: quarters must be passed in order, then crossing the line counts.

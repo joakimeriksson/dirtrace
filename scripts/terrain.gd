@@ -22,6 +22,8 @@ var water: Array = []       ## [{center: Vector3, radius: float}]
 ## A snow track ("snow": true in its env): snow textures, and the road is packed snow, the
 ## ground off it powder, and the mud channel of the splat map is ice.
 var snowy := false
+var snowline := INF         ## above this, the ground off the road is snow
+var decks: Array = []       ## bridges: [{a, b, width}], ends of the deck's centre line at road level
 var _levels: Array[MeshInstance3D] = []
 var _material: ShaderMaterial
 
@@ -39,6 +41,9 @@ func load_track(dir: String, info: Dictionary) -> void:
 		splat_image.decompress()
 	for w in info.get("water", []):
 		water.append({"center": Vector3(w.center[0], w.center[1], w.center[2]), "radius": float(w.radius)})
+	snowline = float(info.get("env", {}).get("snowline", INF))
+	for d in info.get("bridges", []):
+		decks.append({"a": Vector3(d.a[0], d.a[1], d.a[2]), "b": Vector3(d.b[0], d.b[1], d.b[2]), "width": float(d.width)})
 	_build_collision()
 	_build_mesh(far, splat_tex, info)
 
@@ -87,7 +92,7 @@ func _build_mesh(far: PackedFloat32Array, splat_tex: Texture2D, info: Dictionary
 			_material.set_shader_parameter(key, Color(look[key][0], look[key][1], look[key][2]))
 	if look.has("tint_strength"):
 		_material.set_shader_parameter("tint_strength", float(look.tint_strength))
-	for key in ["wetness", "bands"]:
+	for key in ["wetness", "bands", "snowline"]:
 		if look.has(key):
 			_material.set_shader_parameter(key, float(look[key]))
 	var full := _level_mesh(false)
@@ -197,11 +202,14 @@ func normal_at(x: float, z: float) -> Vector3:
 ## and keeping `t`'s heading: where to put a vehicle so it starts on its wheels, already settled.
 func stand_on(t: Transform3D, lift: float) -> Transform3D:
 	var p := t.origin
+	var deck := deck_at(p)
 	var up := normal_at(p.x, p.z)
+	if deck > -INF:
+		up = Vector3.UP
 	var fwd := -t.basis.z
 	fwd = (fwd - up * fwd.dot(up)).normalized()
 	var right := fwd.cross(up)
-	return Transform3D(Basis(right, up, -fwd), Vector3(p.x, height_at(p.x, p.z) + lift, p.z))
+	return Transform3D(Basis(right, up, -fwd), Vector3(p.x, maxf(height_at(p.x, p.z), deck) + lift + (0.15 if deck > -INF else 0.0), p.z))
 
 
 ## The splat at a world position: r road, g mud, b across-track, a rock line.
@@ -209,6 +217,22 @@ func splat_at(x: float, z: float) -> Color:
 	var px := clampi(int(x + fine_size * 0.5), 0, fine_size - 1)
 	var pz := clampi(int(z + fine_size * 0.5), 0, fine_size - 1)
 	return splat_image.get_pixel(px, pz)
+
+
+## The height of the bridge deck at `p`, or -INF where there's no bridge (or `p` is well below it).
+func deck_at(p: Vector3) -> float:
+	for d in decks:
+		var a: Vector3 = d.a
+		var along: Vector3 = d.b - a
+		var flat := Vector2(along.x, along.z)
+		var rel := Vector2(p.x - a.x, p.z - a.z)
+		var k := rel.dot(flat) / flat.length_squared()
+		if k < 0.0 or k > 1.0 or absf(rel.cross(flat.normalized())) > d.width * 0.5 + 0.5:
+			continue
+		var y := a.y + along.y * k
+		if p.y > y - 3.0:
+			return y
+	return -INF
 
 
 func in_water(p: Vector3) -> bool:
@@ -222,6 +246,8 @@ func in_water(p: Vector3) -> bool:
 func surface_at(p: Vector3) -> int:
 	if in_water(p):
 		return Vehicle.Surface.WATER
+	if not decks.is_empty() and deck_at(p) > -INF:
+		return Vehicle.Surface.ROCK   # planks: hard, and nothing to dig into
 	var s := splat_at(p.x, p.z)
 	if snowy:
 		if s.g > 0.45:
@@ -237,4 +263,6 @@ func surface_at(p: Vector3) -> int:
 		return Vehicle.Surface.ROCK if s.a > 0.5 else Vehicle.Surface.DIRT
 	if normal_at(p.x, p.z).y < 0.8:
 		return Vehicle.Surface.ROCK
+	if p.y > snowline + 8.0 and s.r < 0.3:
+		return Vehicle.Surface.SNOW
 	return Vehicle.Surface.SAND if s.r < 0.1 else Vehicle.Surface.GRAVEL

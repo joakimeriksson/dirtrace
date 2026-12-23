@@ -22,6 +22,7 @@ takes the road's height (plus the natural landscape's bumps), and features shape
   table   {at, height, up, top, down}               a table-top jump
   drop    {at, height, approach}                    a ledge: a long rise, then it falls away
   mud / rock {from, to}             surface            water {at, length, depth}   a pool across the road
+  bridge  {at, length, depth, width}   a timber deck over a gorge (built by scripts/mountain.gd)
   start   {at}                      flat grid area
 Positions on the main loop are control-point numbers with fractions (7.5 = halfway from point 7
 to point 8); on a branch they are fractions of its length (0..1).
@@ -114,6 +115,8 @@ def natural(x, z, seed, T):
     badlands  rolling basins, ridged hills and terraced mesas
     mesa      a high tableland cut by canyons, with buttes standing on the canyon floors
     basin     a low bowl of dunes and mud flats
+    massif    valley hills only: the mountain itself is raised under the road (see main), which
+              climbs it, and falls away to the valley outside the lap
     alpine    a mountain pass: a valley rising toward one side (`tilt`, metres per metre
               along -z) between rocky knolls, under jagged, sharp-ridged peaks
     All end in a ring of mountains around the arena, so the world has no edge."""
@@ -143,6 +146,8 @@ def natural(x, z, seed, T):
         h = T.get("floor", 30.0) + 40.0 * base + 60.0 * knolls ** 2.0 - T.get("tilt", 0.1) * z
         # Moraine ribs: long low ridges left by the glacier, across the valley.
         h += 4.0 * ridged((wx * 0.6 - wz * 0.8) / 90.0, (wx * 0.8 + wz * 0.6) / 300.0, seed + 8, 3)
+    elif style == "massif":
+        h = T.get("floor", 10.0) + 30.0 * fbm(wx / 300.0, wz / 300.0, seed, 4) + 55.0 * ridged(wx / 330.0, wz / 330.0, seed + 7, 5) ** 1.8
     else:
         base = fbm(wx / 650.0, wz / 650.0, seed, 5)
         ridge = ridged(wx / 420.0, wz / 420.0, seed + 7, 5)
@@ -282,6 +287,7 @@ class Line:
         self.festival = None         # {index, length, depth}: the flat ground either side of the start
         self.water = []              # [{index, length, depth}]
         self.ravines = []            # [(index, depth, gap)]
+        self.bridges = []            # [{index, length, depth, width}]
 
     @property
     def surf_y(self):
@@ -391,6 +397,13 @@ class Line:
             d = self.along(c)
             self.dh -= f["depth"] * 1.6 * smoothstep(f["length"] / 2 + 12, f["length"] / 2 - 6, np.abs(d))
             self.water.append({"index": int(c), "length": f["length"], "depth": f["depth"]})
+        elif kind == "bridge":
+            c = self.index(f["at"])
+            d = np.abs(self.along(c))
+            # The road narrows to the deck over 80 m, so nobody meets the parapet by surprise.
+            half = f["length"] / 2.0
+            self.w = np.minimum(self.w, f["width"] + np.clip((d - half - 14.0) / 80.0, 0, 1) * 16.0 + np.where(d > half + 94.0, 40.0, 0.0))
+            self.bridges.append({"index": int(c), "length": float(f["length"]), "depth": float(f["depth"]), "width": float(f["width"])})
         elif kind == "start":
             c = self.index(f["at"])
             d = self.along(c)
@@ -400,6 +413,25 @@ class Line:
             self.festival = {"index": c, "length": float(f.get("festival_length", 230.0)), "depth": float(f.get("festival_depth", 118.0))}
         else:
             raise SystemExit(f"unknown feature type '{kind}'")
+
+    def level_bridges(self):
+        """A deck is flat and straight: once every feature is in, draw the line straight from
+        one abutment to the other."""
+        for b in self.bridges:
+            reach = int(b["length"] / 2.0 + 5.0)
+            idx = np.arange(b["index"] - reach, b["index"] + reach + 1) % self.n
+            t = np.linspace(0.0, 1.0, len(idx))[:, None]
+            start, end = self.p[idx[0]].copy(), self.p[idx[-1]].copy()
+            start[1], end[1] = self.surf_y[idx[0]], self.surf_y[idx[-1]]
+            straight = start + (end - start) * t
+            b["off"] = float(np.abs(self.p[idx][:, [0, 2]] - straight[:, [0, 2]]).max())
+            self.p[idx] = straight
+            self.dh[idx] = 0.0
+            self.bank[idx] = 0.0
+            tv = (end - start) / np.linalg.norm(end - start)
+            self.t[idx] = tv
+            self.r[idx] = np.array([-tv[2], 0.0, tv[0]]) / math.hypot(tv[0], tv[2])
+            b["a"], b["b"] = [float(v) for v in start], [float(v) for v in end]
 
     def export(self, extra=None):
         sel = slice(None, None, OUT_STEP)
@@ -438,6 +470,7 @@ def main():
     main_line = Line(samples, par, True)
     for f in spec.get("features", []):
         main_line.apply(f)
+    main_line.level_bridges()
     print(f"main loop: {length:.0f} m, {main_line.n} samples")
 
     branch_specs = spec.get("branches") or ([spec["branch"]] if "branch" in spec else [])
@@ -561,6 +594,16 @@ def main():
     hw = W[k] / 2.0
     over = np.maximum(d - hw, 0.0)
 
+    fill = None
+    if T.get("style") == "massif":
+        # The roads' heights spread smoothly over the ground between and around them.
+        on = np.zeros((FINE, FINE))
+        val = np.zeros((FINE, FINE))
+        pi = np.clip((P[:, [0, 2]] + FINE / 2).astype(int), 0, FINE - 1)
+        on[pi[:, 1], pi[:, 0]] = 1.0
+        val[pi[:, 1], pi[:, 0]] = SY
+        weight = ndimage.gaussian_filter(on, 55.0) + 1e-9
+        fill = ndimage.gaussian_filter(val, 55.0) / weight
     # The land follows the track: near the road the ground sits at the road's height, keeping
     # the natural landscape's bumps on top; further out it eases into the natural landscape.
     conform = T.get("conform", 0.85)
@@ -568,10 +611,19 @@ def main():
         edge = np.maximum(np.abs(gx), np.abs(gz))
         c = conform * (1.0 - smoothstep(T.get("conform_near", 50.0), T.get("conform_far", 260.0), over)) * (1.0 - smoothstep(600.0, 740.0, edge))
         base = ndimage.gaussian_filter(SY[k], 30.0)
+        if fill is not None:
+            base = base + (fill - base) * smoothstep(50.0, 130.0, over)
         detail = nat - ndimage.gaussian_filter(nat, 45.0)
         land = nat * (1.0 - c) + (base + detail * T.get("detail", 0.7)) * c
     else:
         land = nat
+    if T.get("style") == "massif":
+        # Raise the mountain: inside the lap the ground is filled in between the roads.
+        from PIL import ImageDraw
+        poly = Image.new("L", (FINE, FINE), 0)
+        ImageDraw.Draw(poly).polygon([(float(x) + FINE / 2, float(z) + FINE / 2) for x, z in main_line.p[::4][:, [0, 2]]], fill=1)
+        inside = ndimage.gaussian_filter(np.asarray(poly, dtype=np.float64), 14.0)
+        land = land + (fill - land) * inside * smoothstep(8.0, 60.0, over)
 
     def surface(group):
         """Road surface height from the nearest sample of a group of lines (banked, crowned,
@@ -634,6 +686,33 @@ def main():
     fall = ref_y - drop * smoothstep(4.0, 50.0, over) - 2.0 * smoothstep(0.0, 6.0, over)
     away = smoothstep(blend + 190.0, blend + 80.0, over)
     land = land + (np.minimum(land, fall) - land) * away * smoothstep(0.0, 1.0, drop)
+    if T.get("style") == "massif":
+        # Crags stand up out of the mountain, higher the further they are from any road.
+        clear = smoothstep(14.0, 85.0, over)
+        high = smoothstep(40.0, 200.0, land)
+        crag = ridged(gx / 150.0, gz / 150.0, seed + 61, 5) ** 2.0
+        land = land + clear * high * (T.get("crags", 60.0) * (crag - 0.25) + 12.0 * (ridged(gx / 34.0, gz / 34.0, seed + 62, 3) - 0.5))
+        # Broken rock right up to the shoulder: the cliffs and drops are faces, not chutes.
+        gully = ridged(gx / 46.0, gz / 46.0, seed + 65, 4) - 0.55
+        land = land + smoothstep(5.0, 26.0, over) * high * 17.0 * gully
+        # Rock spires: needles with near-vertical sides and broken tops, clear of the roads.
+        srng = np.random.default_rng(seed + 5)
+        placed = []
+        for _ in range(4000):
+            if len(placed) >= int(T.get("spires", 24)):
+                break
+            j, i = srng.integers(60, FINE - 60, size=2)
+            if not (42.0 < over[j, i] < 170.0) or land[j, i] < 60.0 or any(math.hypot(i - a, j - b) < 70 for a, b in placed):
+                continue
+            placed.append((i, j))
+            rad = srng.uniform(11.0, 21.0)
+            y0, y1, x0, x1 = j - 58, j + 58, i - 58, i + 58
+            xx, zz = gx[y0:y1, x0:x1], gz[y0:y1, x0:x1]
+            wob = 9.0 * (fbm(xx / 13.0, zz / 13.0, seed + 63, 3) - 0.5)
+            rr = np.hypot(xx - coords[i], zz - coords[j]) + wob
+            tall = srng.uniform(38.0, 85.0) * (0.85 * smoothstep(rad, rad * 0.45, rr) + 0.15 * smoothstep(rad * 1.7, rad * 0.8, rr))
+            land[y0:y1, x0:x1] += tall * (0.86 + 0.28 * fbm(xx / 7.0, zz / 7.0, seed + 64, 2)) * smoothstep(20.0, 34.0, over[y0:y1, x0:x1])
+        print(f"{len(placed)} spires")
     tb = smoothstep(2.0, blend, over)
     h = near + (land - near) * tb
     # Ravines across the track at jumps, so the gap is a real gully and not a pothole.
@@ -650,6 +729,23 @@ def main():
             target = line.surf_y[c] - 1.0
             h = np.where(mask > 0, h + (np.minimum(h, target) - h) * mask, h)
 
+    # Gorges under the bridges: sheer-sided, right across the shelf the road runs on.
+    gorge = np.zeros_like(h)
+    for b in main_line.bridges:
+        a0, b0 = np.array(b["a"]), np.array(b["b"])
+        mid, tv = (a0 + b0) / 2.0, (b0 - a0) / np.linalg.norm(b0 - a0)
+        flat = math.hypot(tv[0], tv[2])
+        along = ((gx - mid[0]) * tv[0] + (gz - mid[2]) * tv[2]) / flat
+        across = np.abs(-(gx - mid[0]) * tv[2] + (gz - mid[2]) * tv[0]) / flat
+        wander = 16.0 * (fbm(gx / 30.0, gz / 30.0, seed + 71, 3) - 0.5) * smoothstep(b["width"], b["width"] + 25.0, across)
+        cut = smoothstep(b["length"] / 2.0 + 0.5, b["length"] / 2.0 - 6.0, np.abs(along + wander)) * smoothstep(190.0, 110.0, across)
+        other = np.abs(main_line.along(b["index"])[np.minimum(k, main_line.n - 1)]) > b["length"] / 2.0 + 40.0
+        cut = np.where(other | (k >= main_line.n), cut * smoothstep(10.0, 45.0, over), cut)
+        bottom = mid[1] - b["depth"] * (0.8 + 0.4 * fbm(gx / 22.0, gz / 22.0, seed + 72, 3))
+        h = h + (np.minimum(h, bottom) - h) * cut
+        gorge = np.maximum(gorge, cut)
+        print(f"bridge: {b['length']:.0f} m, {b['width']:.0f} wide, gorge {b['depth']:.0f} deep, straightened {b['off']:.1f} m")
+
     # The festival ground beside the start straight: level with the road, cleared of scenery.
     pad = np.zeros_like(h)
     fest = main_line.festival
@@ -664,6 +760,7 @@ def main():
     # --- splat -----------------------------------------------------------------------
     road = 1.0 - smoothstep(-1.0, 2.0, edge_dist)
     road = np.maximum(road, 0.55 * pad)   # trampled ground
+    road = road * (1.0 - smoothstep(0.02, 0.3, gorge))
     mudmask = MUD[k] * (1.0 - smoothstep(4.0, 14.0, over))
     mudmask *= 0.55 + 0.45 * fbm(gx / 6.0, gz / 6.0, seed + 11, 3)
     mudmask = np.clip(mudmask * 1.6, 0, 1)
@@ -713,7 +810,21 @@ def main():
         "main": main_line.export(),
         "branches": [],
         "water": water_out,
+        "bridges": [{key: b[key] for key in ("a", "b", "width", "depth")} for b in main_line.bridges],
     }
+    # Marker posts where the ground falls away beside the road.
+    stakes = []
+    for line in lines:
+        for side_sign, prof in ((-1.0, line.side_l), (1.0, line.side_r)):
+            for i in range(0, line.n, 12):
+                if prof[i] > -12.0 or any(abs(line.along(b["index"])[i]) < b["length"] / 2.0 + 4.0 for b in line.bridges):
+                    continue
+                q = line.p[i] + line.r[i] * side_sign * (line.w[i] / 2.0 + 1.6)
+                i_, j_ = int(round(q[0] + (FINE - 1) / 2)), int(round(q[2] + (FINE - 1) / 2))
+                if 4 < i_ < FINE - 4 and 4 < j_ < FINE - 4 and road[j_, i_] < 0.6 and abs(h[j_, i_] - line.surf_y[i]) < 3.0:
+                    stakes.append([round(float(q[0]), 2), round(float(h[j_, i_]), 2), round(float(q[2]), 2)])
+    if T.get("stakes", False):
+        track["stakes"] = stakes
     for line in branches:
         track["branches"].append(line.export({
             "name": line.spec.get("name", "Branch"),
@@ -848,6 +959,7 @@ def main():
     shade = np.clip(0.6 + (-xs * 0.7 - ys * 0.7) * 0.8, 0, 1)
     hn = (h - h.min()) / (h.max() - h.min())
     snow = spec.get("env", {}).get("snow", False)
+    snowline = spec.get("env", {}).get("snowline")
     if snow:
         rgb = np.stack([0.35 * hn + 0.55, 0.33 * hn + 0.58, 0.3 * hn + 0.64], axis=-1) * (0.45 + 0.55 * shade[..., None])
         rgb = rgb * (1 - road[..., None] * 0.7) + road[..., None] * np.array([0.35, 0.42, 0.55]) * 0.7
@@ -858,6 +970,9 @@ def main():
                 rgb[j - 2:j + 3, i - 2:i + 3] *= np.array([0.45, 0.6, 0.5])
     else:
         rgb = np.stack([0.75 * hn + 0.25, 0.55 * hn + 0.2, 0.35 * hn + 0.15], axis=-1) * shade[..., None]
+        if snowline:
+            cap = smoothstep(snowline - 25.0, snowline + 25.0, h)[..., None] * 0.75
+            rgb = rgb * (1 - cap) + cap * np.array([0.92, 0.94, 1.0]) * (0.45 + 0.55 * shade[..., None])
         rgb = rgb * (1 - road[..., None] * 0.7) + road[..., None] * np.array([1.0, 0.62, 0.3]) * 0.7
         rgb = rgb * (1 - mudmask[..., None] * 0.6) + mudmask[..., None] * np.array([0.2, 0.15, 0.1]) * 0.6
     for wdef in water_out:
