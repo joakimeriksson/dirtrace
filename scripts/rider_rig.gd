@@ -8,7 +8,7 @@ extends Node
 ## from (see tools/blender/build_bike.py), plus empties marking the grips and pegs. Riding,
 ## the pelvis drops into a crouch over bumps and on landings, stands up off the seat in the
 ## air, and shifts to the inside of turns; the torso pitches and rolls on springs driven by
-## the bike's accelerations, so braking throws the rider forward and every hit makes them
+## the machine's accelerations, so braking throws the rider forward and every hit makes them
 ## sway; the head looks into the turn. Arms reach for the (steering) grips and legs for the
 ## pegs with two-bone IK.
 
@@ -46,6 +46,9 @@ var _roll_v := 0.0
 var _crouch := 0.0
 var _crouch_v := 0.0
 var _stand := 0.0
+var _rough := 0.0            ## how hard the ground is hammering, 0..1
+var _leg := {"l": 0.0, "r": 0.0}   ## how far each boot is off its peg, out for balance
+var _gaze := 0.0
 var _prev_vel := Vector3.ZERO
 var _accel := Vector3.ZERO   ## smoothed, in the bike's frame
 
@@ -103,16 +106,27 @@ func _physics_process(delta: float) -> void:
 	var speed := clampf(absf(vehicle.speed) / vehicle.def.top_speed, 0.0, 1.0)
 	# Torso pitch: braking (+z accel, as forward is -z) throws it forward, hard acceleration
 	# pushes it back; tucked down at speed.
-	var pitch_target := clampf(_accel.z * 0.02, -0.35, 0.5) + speed * 0.25 - (0.25 if airborne else 0.0)
-	_spring("_pitch", "_pitch_v", pitch_target, 40.0, 7.0, delta)
-	# Roll: the rider hangs off toward the inside of the turn, and sways with side hits.
-	var turn := clampf(vehicle._lean * 0.6, -0.4, 0.4)
-	var roll_target := turn - clampf(_accel.x * 0.015, -0.3, 0.3)
-	_spring("_roll", "_roll_v", roll_target, 35.0, 6.0, delta)
+	var pitch_target := clampf(_accel.z * 0.026, -0.42, 0.55) + speed * 0.3 + _stand * 0.22 - (0.2 if airborne and vehicle.linear_velocity.y > 0.0 else 0.0)
+	_spring("_pitch", "_pitch_v", pitch_target, 55.0, 7.0, delta)
+	# Roll: a bike is laid down under its rider, who stays upright on the outside edge of the
+	# seat; a quad has to be leaned into from the inside. Both get thrown about by side hits.
+	var bike: bool = vehicle.def.get("bike", false)
+	var roll_target := clampf(-vehicle._lean * 0.55, -0.42, 0.42) if bike else clampf(_accel.x * 0.034, -0.5, 0.5)
+	roll_target -= clampf(_accel.x * 0.012, -0.22, 0.22) if bike else 0.0
+	_spring("_roll", "_roll_v", roll_target, 45.0, 7.0, delta)
+	_gaze = lerpf(_gaze, vehicle._steer, clampf(delta * 6.0, 0.0, 1.0))
+	# The inside boot comes off the peg through a hard turn, toe forward, skimming the ground.
+	for side in ["l", "r"]:
+		var s := -1.0 if side == "l" else 1.0
+		var out := bike and not airborne and vehicle._lean * s > 0.3 and absf(vehicle.speed) > 5.0 and speed < 0.8
+		_leg[side] = move_toward(_leg[side], 1.0 if out else 0.0, delta * (4.5 if out else 3.5))
 	# Crouch: soaks up the suspension's vertical kicks; landings fold the rider right down.
-	var crouch_target := clampf(-_accel.y * 0.004, -0.04, 0.16)
-	_spring("_crouch", "_crouch_v", crouch_target, 60.0, 9.0, delta)
-	_stand = move_toward(_stand, 1.0 if airborne else 0.0, delta * (3.0 if airborne else 5.0))
+	var crouch_target := clampf(-_accel.y * 0.006, -0.07, 0.2)
+	_spring("_crouch", "_crouch_v", crouch_target, 90.0, 9.0, delta)
+	# Up on the pegs in the air and over rough ground, down on the seat for the corners.
+	_rough = clampf(maxf(_rough - delta * 0.5, absf(local.y) * 0.02 * speed), 0.0, 1.0)
+	var up := 1.0 if airborne else clampf(_rough * 1.6, 0.0, 0.85) * (1.0 - clampf(absf(vehicle._lean) * 2.0, 0.0, 1.0))
+	_stand = lerpf(_stand, up, clampf(delta * (5.0 if airborne else 3.5), 0.0, 1.0))
 	_pose()
 
 
@@ -127,11 +141,12 @@ func _pose() -> void:
 		return
 	var pose := Basis(Vector3.BACK, -_roll) * Basis(Vector3.RIGHT, -_pitch * (1.0 - 0.5 * _stand))
 	var stand_lift := Vector3(0.0, 0.2, 0.14) * _stand
-	var pelvis := _hip_rest + Vector3(_roll * 0.25, -_crouch, _crouch * 0.3) + stand_lift
+	var pelvis := _hip_rest + Vector3(_roll * 0.32, -_crouch * (0.35 + 0.65 * _stand), _crouch * 0.3) + stand_lift
 	_place("torso", pelvis, pose)
 	var neck := pelvis + pose * (_neck_rest - _hip_rest)
-	var look := Basis(Vector3.UP, -vehicle._steer * 0.6)
-	_seg.head.transform = Transform3D(pose * look * _rest.head.basis, neck)
+	# The eyes stay on the horizon and on the way out of the turn, whatever the body does.
+	var level := Basis(Vector3.BACK, vehicle._lean * 0.75 + _roll * 0.1) * Basis(Vector3.RIGHT, -_pitch * 0.2 - _crouch * 0.8)
+	_seg.head.transform = Transform3D(level * Basis(Vector3.UP, -_gaze * 1.1) * _rest.head.basis, neck)
 	for side in ["l", "r"]:
 		var s := -1.0 if side == "l" else 1.0
 		# Arms: shoulder to the grip on the (turned) bars, elbows out and down.
@@ -141,7 +156,9 @@ func _pose() -> void:
 		_limb("upper_" + side, "fore_" + side, shoulder, grip, pole)
 		# Legs: hip to the peg, knees forward and a little out.
 		var hip: Vector3 = pelvis + (_rest["thigh_" + side].origin - _hip_rest)
-		_limb("thigh_" + side, "shin_" + side, hip, _foot[side], Vector3(s * 0.3, 0.4, -1.0))
+		var off := smoothstep(0.0, 1.0, float(_leg[side]))
+		var foot: Vector3 = _foot[side] + Vector3(s * 0.34, 0.02, -0.52) * off
+		_limb("thigh_" + side, "shin_" + side, hip, foot, Vector3(s * (0.3 + _stand * 0.35 + off * 0.5), 0.4 + off * 0.6, -1.0))
 
 
 ## A segment at `origin`, turned by `rot` from its rest pose.

@@ -21,10 +21,16 @@ extends Camera3D
 const MODES := [[1.0, 1.0], [1.45, 1.35], [0.0, 0.0]]   # distance and height scale; last = bumper
 var mode := 0
 var _shake := 0.0
+var _bank := 0.0                ## rolls a little into the turns
+var _dip := Vector2.ZERO        ## landings push it down and it springs back: [offset, velocity]
+var _pull := 0.0                ## hangs back under acceleration, closes up under braking
+var _pull_vel := Vector3.ZERO
+var _time := 0.0
 var _heading := Vector3.FORWARD
 var _pos := Vector3.ZERO
 var _focus := Vector3.ZERO
 var _size := 1.0
+var _rise := 1.0
 ## How fast the camera is moving: the listener's velocity for the engines' Doppler. A cut
 ## (respawn, demo hop, camera mode change) moves the camera in one step; that jump isn't motion.
 var velocity := Vector3.ZERO
@@ -41,9 +47,14 @@ func _enter_tree() -> void:
 
 
 func set_target(v: Vehicle) -> void:
+	if is_instance_valid(target) and target.landed.is_connected(_on_landed):
+		target.landed.disconnect(_on_landed)
 	target = v
+	if not v.landed.is_connected(_on_landed):
+		v.landed.connect(_on_landed)
 	# Scale the rig to the vehicle: a big rig needs the camera further back than a bike.
-	_size = clampf(v.def.box.z / 3.5, 0.85, 1.45)
+	_size = clampf(v.def.box.z / 3.5, 0.66, 1.45)   # close enough to a bike to see its rider work
+	_rise = maxf(_size, 0.86)
 	_snap()
 
 
@@ -52,11 +63,19 @@ func _ready() -> void:
 		set_target(target)
 
 
+func _on_landed(impact: float) -> void:
+	_dip.y -= clampf(impact * 0.28, 0.0, 3.2)
+
+
 func _snap() -> void:
+	_bank = 0.0
+	_dip = Vector2.ZERO
+	_pull = 0.0
+	_pull_vel = target.linear_velocity
 	var t := target.global_transform
 	_heading = _flat(-t.basis.z)
 	_focus = t.origin
-	_pos = t.origin - _heading * distance * _size + Vector3.UP * height * _size
+	_pos = t.origin - _heading * distance * _size + Vector3.UP * height * _rise
 	global_position = _pos
 	look_at(t.origin + _heading * look_ahead, Vector3.UP)
 	reset_physics_interpolation()   # a cut, not a pan from the old view
@@ -137,7 +156,13 @@ func _place(delta: float) -> void:
 		_focus.z = t.origin.z
 		_focus.y = lerpf(_focus.y, t.origin.y, 1.0 - exp(-focus_follow * delta))
 		var dist: float = distance * _size * scale[0] * (1.0 + 0.12 * s)
-		var desired: Vector3 = _focus - fwd * dist + Vector3.UP * height * _size * scale[1]
+		var push := (vel - _pull_vel).dot(body_fwd) / maxf(delta, 0.0001)
+		_pull_vel = vel
+		_pull = lerpf(_pull, clampf(push * 0.035, -0.8, 0.7), 1.0 - exp(-3.0 * delta))
+		dist += _pull * _size
+		_dip.y += (-70.0 * _dip.x - 9.0 * _dip.y) * delta
+		_dip.x += _dip.y * delta
+		var desired: Vector3 = _focus - fwd * dist + Vector3.UP * height * _rise * scale[1]
 		# Stay clear of the ground: lift the spot it's heading for rather than snapping the
 		# camera up when it's already too low.
 		var space := get_world_3d().direct_space_state
@@ -154,8 +179,17 @@ func _place(delta: float) -> void:
 		_pos.z = lerpf(_pos.z, desired.z, k)
 		_pos.y = lerpf(_pos.y, desired.y, 1.0 - exp(-height_follow * delta))
 		_pos.y = maxf(_pos.y, floor_y + 0.6)
-		global_position = _pos
+		global_position = _pos + Vector3.UP * maxf(_dip.x, -0.6)
 		look_at(_focus + fwd * look_ahead + Vector3.UP * 0.8, Vector3.UP)
+		var turning := clampf(target.angular_velocity.y * target.speed * 0.0035, -0.07, 0.07)
+		_bank = lerpf(_bank, turning, 1.0 - exp(-3.0 * delta))
+		rotate_object_local(Vector3.BACK, _bank)
+		if Settings.get_value("game/camera_shake") and target.grounded:
+			# The ground coming up through the machine: a fine tremor that grows with speed.
+			_time += delta
+			var rough := smoothstep(0.45, 1.0, s) * 0.0028
+			rotate_object_local(Vector3.RIGHT, (sin(_time * 53.0) + sin(_time * 31.0 + 1.0)) * rough)
+			rotate_object_local(Vector3.BACK, sin(_time * 41.0) * rough)
 	if _shake > 0.001:
 		h_offset = randf_range(-1.0, 1.0) * _shake * shake_strength
 		v_offset = randf_range(-1.0, 1.0) * _shake * shake_strength

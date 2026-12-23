@@ -77,19 +77,20 @@ func _mud_emitter() -> GPUParticles3D:
 	var m := ParticleProcessMaterial.new()
 	m.direction = Vector3(0, 1, 1)
 	m.spread = 25.0
-	m.initial_velocity_min = 3.0
-	m.initial_velocity_max = 8.0
+	m.initial_velocity_min = 3.5
+	m.initial_velocity_max = 11.0
 	m.gravity = Vector3(0, -14, 0)
 	m.scale_min = 0.25
-	m.scale_max = 1.0
+	m.scale_max = 1.6
+	m.scale_curve = FxLib.grow_curve(1.0, 0.7)
 	m.angle_min = 0.0
 	m.angle_max = 360.0
 	m.color_ramp = FxLib.ramp([Color(1, 1, 1, 0.95), Color(1, 1, 1, 0.0)], [0.6, 1.0])
 	var p := GPUParticles3D.new()
-	p.amount = 60
-	p.lifetime = 0.9
+	p.amount = 170 if vehicle.is_player else 100
+	p.lifetime = 1.0
 	p.process_material = m
-	p.draw_pass_1 = FxLib.quad(0.2, "splash")
+	p.draw_pass_1 = FxLib.quad(0.085, "splash")
 	p.local_coords = false
 	p.emitting = false
 	p.visibility_aabb = AABB(Vector3(-20, -10, -20), Vector3(40, 30, 40))
@@ -238,7 +239,7 @@ func _process(delta: float) -> void:
 		# Dry ground throws some grit and small stones too, most of it when the tyre slips.
 		var stony := surf == Vehicle.Surface.DIRT or surf == Vehicle.Surface.GRAVEL or surf == Vehicle.Surface.SAND
 		mud.emitting = on and (clumps or stony) and speed > 4.0
-		mud.amount_ratio = intensity if clumps else intensity * clampf(0.2 + 0.5 * float(w.slip) + 0.5 * damp, 0.0, 1.0)
+		mud.amount_ratio = intensity if clumps else intensity * clampf(0.4 + 0.6 * float(w.slip) + 0.5 * damp, 0.0, 1.0)
 		if mud.emitting:
 			var clump := Color(0.55, 0.45, 0.35)
 			if surf == Vehicle.Surface.MUD:
@@ -246,8 +247,9 @@ func _process(delta: float) -> void:
 			elif surf == Vehicle.Surface.POWDER:
 				clump = Color(0.92, 0.95, 1.0)
 			elif stony:
-				clump = Color(0.62, 0.48, 0.38).lerp(Color(0.42, 0.37, 0.31), damp)
-			clump = Color(clump.r * shade, clump.g * shade, clump.b * shade)
+				clump = Color(0.66, 0.55, 0.47).lerp(Color(0.42, 0.37, 0.31), damp)
+			var dim := lerpf(0.72, 1.0, _sunshine)
+			clump = Color(clump.r * dim, clump.g * dim, clump.b * dim)
 			(mud.process_material as ParticleProcessMaterial).color = clump
 	_power = move_toward(_power, 1.0 if v.boosting and not v.is_wrecked else 0.0, delta * 7.0)
 	for f in _flames:

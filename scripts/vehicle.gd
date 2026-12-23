@@ -62,6 +62,9 @@ var surface := Surface.DIRT    ## under most of the wheels
 var slip := 0.0                ## 0..1 across the wheels: wheelspin plus sliding
 var dirt := 0.0                ## 0..1 dust and mud caked on the body
 var mud := 0.0                 ## 0..1 of that which is wet mud
+## What this track's dust looks like caked on (Color), and whether it is snow.
+var dust_color := Color(0.58, 0.47, 0.35)
+var snow_caked := false
 var frame_hint := 0            ## nearest track frame, kept by the race
 ## What the last hit was against: "vehicle", "rock", "metal", "rubber", "wood" or "ground". Scenery
 ## bodies say which with a "sound" meta; anything else counts as ground.
@@ -98,6 +101,12 @@ var _layers := Vector2i(2, 1 | 2)
 var _visual_base := Transform3D.IDENTITY
 var _lean := 0.0   ## bikes: visual lean angle, + to the right
 var _yaw_rate := 0.0
+# The body on its springs, for the eye only: roll, pitch and heave, each [value, velocity].
+var _sway_roll := Vector2.ZERO
+var _sway_pitch := Vector2.ZERO
+var _sway_heave := Vector2.ZERO
+var _sway_vel := Vector3.ZERO
+var _sway_accel := Vector3.ZERO
 var _steer := 0.0
 var _prev_vel := Vector3.ZERO
 var _flip_time := 0.0
@@ -631,6 +640,8 @@ func _bike_balance(delta: float, b: Basis, steer: float) -> void:
 		_yaw_rate = lerpf(_yaw_rate, angular_velocity.dot(b.y), clampf(delta * 5.0, 0.0, 1.0))
 		target = atan(-speed * _yaw_rate / _gravity) * 0.9 + _steer * 0.25 * clampf(absf(speed) / 10.0, 0.0, 1.0)
 		target = clampf(target, -def.lean_max, def.lean_max)
+	elif absf(speed) > 6.0:
+		target = clampf(_steer * 1.1, -0.45, 0.45)   # laid over in the air
 	_lean = lerpf(_lean, target, clampf(delta * 5.0, 0.0, 1.0))
 	var fwd := -b.z
 	var ground_up := Vector3.UP
@@ -760,6 +771,7 @@ func _place(t: Transform3D, forward_speed: float) -> void:
 	linear_velocity = -t.basis.z * forward_speed
 	angular_velocity = Vector3.ZERO
 	_prev_vel = linear_velocity
+	_sway_vel = linear_velocity
 	_flip_time = 0.0
 	# Ghost: on a layer nothing but the ground sees, so it can't land on a rival or a husk.
 	_ghost = 2.0
@@ -790,12 +802,16 @@ func _accumulate_dirt(delta: float, speed_ratio: float) -> void:
 	if surface == Surface.MUD or surface == Surface.WATER:
 		mud = minf(mud + delta * 0.25 * speed_ratio, 1.0)
 		dirt = minf(dirt + delta * 0.08 * speed_ratio, 1.0)
+	elif surface >= Surface.SNOW and snow_caked:
+		# Powder packs into every corner; it falls off again on the hard road.
+		dirt = clampf(dirt + delta * speed_ratio * (0.06 if surface == Surface.POWDER else -0.006), 0.35, 0.95)
+		mud = maxf(mud - delta * 0.03 * speed_ratio, 0.0)
 	elif surface >= Surface.SNOW:
 		# Snow scours the dust and mud off.
 		dirt = maxf(dirt - delta * 0.01 * speed_ratio, 0.0)
 		mud = maxf(mud - delta * 0.03 * speed_ratio, 0.0)
 	else:
-		dirt = minf(dirt + delta * rate, 1.0)
+		dirt = maxf(dirt, minf(dirt + delta * rate, 0.72))   # past that more falls off than sticks
 		mud = maxf(mud - delta * 0.015, 0.0)   # mud dries to dust
 
 
@@ -804,6 +820,35 @@ func _process(_delta: float) -> void:
 		mi.set_instance_shader_parameter("dirt", dirt)
 		mi.set_instance_shader_parameter("mud", mud)
 		mi.set_instance_shader_parameter("charred", damage)
+
+
+## How the body heaves on its springs over the wheels: it rolls out of a turn, dives under the
+## brakes, squats on the throttle, bobs over bumps and shudders with a rough or broken engine.
+## Only the model moves; the physics body and the wheels stay where they are.
+func _sway(delta: float) -> Transform3D:
+	var a := global_basis.inverse() * ((linear_velocity - _sway_vel) / maxf(delta, 0.0001))
+	_sway_vel = linear_velocity
+	_sway_accel = _sway_accel.lerp(a.limit_length(60.0), clampf(delta * 14.0, 0.0, 1.0))
+	var bike: bool = def.get("bike", false)
+	var tall := clampf(def.box.y / 1.6, 0.6, 1.5)
+	var roll := 0.0 if bike else clampf(_sway_accel.x * 0.0052 * tall, -0.10, 0.10)
+	var pitch := clampf(-_sway_accel.z * 0.0040, -0.07, 0.06)
+	if not grounded:
+		roll = 0.0
+		pitch = 0.015
+	_sway_roll = _swing(_sway_roll, roll, 95.0, 7.0, delta)
+	_sway_pitch = _swing(_sway_pitch, pitch, 95.0, 7.5, delta)
+	_sway_heave = _swing(_sway_heave, clampf(-_sway_accel.y * 0.0022, -0.08, 0.05), 130.0, 9.0, delta)
+	var shudder := (0.0006 + 0.0022 * damage) * (1.0 + absf(throttle_in))
+	var t := Time.get_ticks_msec() * 0.001
+	var s := Transform3D(Basis(Vector3.BACK, _sway_roll.x + sin(t * 97.0) * shudder) * Basis(Vector3.RIGHT, _sway_pitch.x + sin(t * 71.0) * shudder), Vector3(0.0, _sway_heave.x, 0.0))
+	return s if s.is_finite() else Transform3D.IDENTITY
+
+
+static func _swing(x: Vector2, target: float, k: float, d: float, delta: float) -> Vector2:
+	x.y += (k * (target - x.x) - d * x.y) * delta
+	x.x += x.y * delta
+	return x
 
 
 var _steer_node: Node3D
@@ -818,8 +863,9 @@ func _update_wheel_visuals(delta: float) -> void:
 	if _steer_node:
 		# Handlebars and fork turn about their own (raked) axis.
 		_steer_node.transform = _steer_base * Transform3D(Basis(Vector3.UP, -_steer * 0.8), Vector3.ZERO)
-	if def.get("bike", false):
-		_visual.transform = _visual_base * Transform3D(Basis(Vector3.BACK, -_lean), Vector3.ZERO)
+	var sway := _sway(delta)
+	var unsway := sway.affine_inverse()
+	_visual.transform = _visual_base * Transform3D(Basis(Vector3.BACK, -_lean), Vector3.ZERO) * sway
 	var inv := _visual_base.affine_inverse()
 	var done := {}
 	for w in wheels:
@@ -848,8 +894,7 @@ func _update_wheel_visuals(delta: float) -> void:
 		var p := node.get_parent()
 		if p is Node3D and p != _visual:
 			parent_xf = _xform_to_visual(p as Node3D)
-		var local_center := parent_xf.affine_inverse() * (inv * center)
-		var xf := Transform3D(t.basis, local_center)
+		var xf := parent_xf.affine_inverse() * unsway * Transform3D(parent_xf.basis * t.basis, inv * center)
 		if not xf.is_finite():
 			push_error("wheel %s non-finite: spin=%s len=%s mount=%s" % [w.name, w.spin, w.length, w.mount])
 			continue
@@ -862,6 +907,7 @@ func _collect_dirt_meshes(root: Node) -> void:
 		return
 	var mat := ShaderMaterial.new()
 	mat.shader = overlay
+	mat.set_shader_parameter("dust_color", dust_color)
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		if String(mi.name).begins_with("fx_"):
 			continue

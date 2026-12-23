@@ -59,7 +59,7 @@ nose = Shell("nose", [
     (0.6, 0.27, 0.22, 0.5, 0.8, 0.04, 0.1),
     (0.95, 0.24, 0.2, 0.52, 0.7, 0.04, 0.08),
     (1.06, 0.18, 0.14, 0.56, 0.66, 0.03, 0.04),
-], "paint")
+], "paint", fine=5, smooth=50)
 part("nose", nose.obj)
 for s in (-1, 1):
     side = "l" if s < 0 else "r"
@@ -78,8 +78,8 @@ for s in (-1, 1):
 body.append(box("tank", (0.38, 0.42, 0.18), (0, 0.28, 0.86), "paint", taper=(0.82, 0.86), bev=0.06))
 body.append(box("tank_stripe", (0.08, 0.43, 0.02), (0, 0.28, 0.955), "white", taper=(0.82, 0.86), bev=0.005))
 body.append(cyl("tank_cap", 0.04, 0.03, (0, 0.34, 0.97), "chrome", verts=10))
-body.append(Shell("seat", [(-0.72, 0.15, 0.13, 0.8, 0.88, 0.03, 0.05), (-0.3, 0.17, 0.15, 0.8, 0.92, 0.03, 0.06), (0.08, 0.16, 0.13, 0.82, 0.92, 0.03, 0.05)], "black").obj)
-rear = Shell("tail", [(-0.98, 0.2, 0.18, 0.72, 0.84, 0.03, 0.05), (-0.75, 0.24, 0.22, 0.66, 0.84, 0.04, 0.06), (-0.4, 0.24, 0.22, 0.62, 0.8, 0.04, 0.06)], "paint")
+body.append(Shell("seat", [(-0.72, 0.15, 0.13, 0.8, 0.88, 0.03, 0.05), (-0.3, 0.17, 0.15, 0.8, 0.92, 0.03, 0.06), (0.08, 0.16, 0.13, 0.82, 0.92, 0.03, 0.05)], "black", fine=5, smooth=50).obj)
+rear = Shell("tail", [(-0.98, 0.2, 0.18, 0.72, 0.84, 0.03, 0.05), (-0.75, 0.24, 0.22, 0.66, 0.84, 0.04, 0.06), (-0.4, 0.24, 0.22, 0.62, 0.8, 0.04, 0.06)], "paint", fine=5, smooth=50)
 part("tail", rear.obj)
 for o in lamp("taillamp", (0, -0.99, 0.78), (0, -1, 0), square=(0.14, 0.05), depth=0.03, lens="taillamp", bezel="black"):
     part("tail", o)
@@ -121,7 +121,7 @@ steer_pivot(join("steer", steer), COLUMN, RAKE)
 grips = {s: bar_c + Vector((s * 0.36, -0.05, 0.045)) for s in (-1, 1)}
 build_rider(hip=(0, -0.2, 1.0), chest=(0, 0.06, 1.36), neck=(0, 0.13, 1.48), grips=grips,
             knees={s: (s * 0.32, 0.22, 0.82) for s in (-1, 1)}, feet={s: (s * 0.34, -0.06, 0.38) for s in (-1, 1)},
-            helmet_role="accent", jersey="paint", pants="white", number=NUM)
+            number=NUM)
 
 join("body", body)
 join_parts()

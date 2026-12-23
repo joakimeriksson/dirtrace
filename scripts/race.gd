@@ -75,6 +75,10 @@ func _ready() -> void:
 	var marks := TyreMarks.new()
 	add_child(marks)
 	marks.setup(vehicles)
+	if DisplayServer.get_name() != "headless":
+		var lens := LensDirt.new()
+		add_child(lens)
+		lens.setup(player)
 	hud = preload("res://scripts/hud.gd").new()
 	hud.name = "HUD"
 	add_child(hud)
@@ -126,6 +130,15 @@ func _spawn_vehicles() -> void:
 		v.paint = g.paint
 		v.is_player = g.player
 		v.name = "Vehicle%d" % slot
+		# Nobody lines up clean: they've been at this all weekend.
+		var damp := float(track.env.get("wetness", 0.0))
+		v.dirt = randf_range(0.42, 0.62)
+		v.mud = randf_range(0.12, 0.35) + damp * 0.3
+		v.snow_caked = terrain.snowy
+		if terrain.snowy:
+			v.dust_color = Color(0.80, 0.84, 0.90)
+		elif damp > 0.0:
+			v.dust_color = Color(0.44, 0.38, 0.30)
 		v.surface_query = terrain.surface_at
 		v.respawn_query = _respawn_for
 		v.reset_query = _reset_for

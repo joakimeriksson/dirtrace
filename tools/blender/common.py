@@ -39,6 +39,18 @@ ROLES = {
     "gold": ((0.85, 0.6, 0.2, 1), 1.0, 0.3),
     "taillamp": ((1.0, 0.08, 0.04, 1), 0.0, 0.3),
     "amber": ((1.0, 0.55, 0.05, 1), 0.0, 0.3),
+    # Race kit (see people.py).
+    "jersey": ((0.55, 0.12, 0.08, 1), 0.0, 0.95),
+    "jersey2": ((0.1, 0.4, 0.45, 1), 0.0, 0.95),
+    "pants": ((0.45, 0.44, 0.42, 1), 0.0, 0.95),
+    "kit_black": ((0.03, 0.03, 0.032, 1), 0.0, 0.9),
+    "glove": ((0.06, 0.06, 0.065, 1), 0.0, 0.9),
+    "boot": ((0.5, 0.49, 0.47, 1), 0.0, 0.6),
+    "boot2": ((0.08, 0.08, 0.085, 1), 0.0, 0.6),
+    "helmet": ((0.8, 0.8, 0.78, 1), 0.0, 0.4),
+    "helmet2": ((0.55, 0.12, 0.08, 1), 0.0, 0.4),
+    "strap": ((0.1, 0.4, 0.45, 1), 0.0, 0.85),
+    "goggle": ((0.3, 0.12, 0.02, 1), 0.8, 0.08),
 }
 EMISSIVE = ("lamp", "taillamp", "amber")
 
@@ -267,56 +279,17 @@ def segment(name, a, b, r0, r1, role, extra=()):
     return reorigin(join(name, objs), a)
 
 
-def build_rider(hip, chest, neck, grips, knees, feet, helmet_role="paint", jersey="paint", pants="white", number=None):
+def build_rider(hip, chest, neck, grips, knees, feet, number=None):
     """A seated rider in motocross kit as separate body segments, each with its origin at the
     joint it hangs from, plus empties at the hands and feet, named the way the game's RiderRig
     expects:
       rider_torso   hip -> neck          rider_head     neck
       rider_upper_* shoulder -> elbow    rider_fore_*   elbow -> rider_grip_*
       rider_thigh_* hip -> knee          rider_shin_*   knee -> rider_foot_*
-    `grips`, `knees` and `feet` map the side (-1 left, +1 right) to a point. `number` goes on
-    the jersey's back, where the chase camera sees it."""
-    hip, chest, neck = Vector(hip), Vector(chest), Vector(neck)
-    extra = []
-    for s in (-1, 1):
-        shoulder = chest + Vector((s * 0.19, 0.0, 0.02))
-        extra.append(ball(f"rider_pad{s}", 0.1, shoulder + Vector((0, 0, 0.05)), "black", scale=(1.1, 1, 0.6)))
-    up = (neck - hip).normalized()
-    back = up.cross(Vector((1, 0, 0))).normalized()   # points backward, square to the spine
-    if back.y > 0:
-        back = -back
-    mid = hip.lerp(neck, 0.55)
-    extra.append(box("rider_belt", (0.36, 0.3, 0.07), hip + up * 0.06, "black", bev=0.02))
-    extra.append(plate("rider_back_panel", 0.3, 0.3, mid + back * 0.185, back, up, "white", r=0.05, t=0.01))
-    if number:
-        extra.append(text("rider_back_num", number, mid + back * 0.195, 0.24, back, up, "black", bold=0.06))
-    segment("rider_torso", hip, neck - Vector((0, 0.02, 0.05)), 0.17, 0.2, jersey, extra)
-    h = neck + Vector((0, 0.06, 0.14))
-    head_parts = [
-        ball("rider_helmet", 0.15, h, helmet_role, scale=(0.95, 1.1, 1.0)),
-        box("rider_peak", (0.24, 0.16, 0.025), h + Vector((0, 0.17, 0.09)), helmet_role, rot=(math.radians(-14), 0, 0), bev=0.01),
-        box("rider_chin", (0.16, 0.12, 0.1), h + Vector((0, 0.15, -0.08)), helmet_role, rot=(math.radians(25), 0, 0), bev=0.03),
-        box("rider_goggles", (0.22, 0.05, 0.07), h + Vector((0, 0.15, 0.02)), "glass", bev=0.02),
-        box("rider_goggle_frame", (0.25, 0.04, 0.09), h + Vector((0, 0.135, 0.02)), "black", bev=0.02),
-    ]
-    reorigin(join("rider_head", head_parts), neck)
-    for s in (-1, 1):
-        side = "l" if s < 0 else "r"
-        shoulder = chest + Vector((s * 0.19, 0.0, 0.02))
-        grip = Vector(grips[s])
-        elbow = shoulder.lerp(grip, 0.5) + Vector((s * 0.1, -0.06, -0.08))
-        segment(f"rider_upper_{side}", shoulder, elbow, 0.07, 0.06, jersey)
-        segment(f"rider_fore_{side}", elbow, grip, 0.06, 0.05, jersey, [ball(f"rider_glove{s}", 0.055, grip, "black")])
-        empty(f"rider_grip_{side}", grip)
-        knee = Vector(knees[s])
-        foot = Vector(feet[s])
-        segment(f"rider_thigh_{side}", hip + Vector((s * 0.12, 0, -0.03)), knee, 0.1, 0.08, pants,
-                [ball(f"rider_knee{s}", 0.075, knee + Vector((0, 0.04, 0.02)), "black")])
-        boot_top = knee.lerp(foot, 0.35)
-        segment(f"rider_shin_{side}", knee, foot + Vector((0, 0, 0.08)), 0.08, 0.07, pants,
-                [box(f"rider_boot{s}", (0.12, 0.26, 0.13), foot + Vector((0, 0.04, 0.03)), "black", bev=0.03)] +
-                limb(f"rider_bootleg{s}", boot_top, foot + Vector((0, 0, 0.08)), 0.085, 0.08, "black"))
-        empty(f"rider_foot_{side}", foot + Vector((0, 0, 0.08)))
+    `grips`, `knees` and `feet` map the side (-1 left, +1 right) to a point. `number` is printed
+    on the jersey's back, where the chase camera sees it."""
+    import people
+    people.rider(hip, chest, neck, grips, knees, feet, number)
 
 
 def steer_pivot(obj, at, rake):
@@ -372,8 +345,12 @@ class Shell:
     trapezoid at each, skinned between. Keeps its stations so decals and seams can be laid on
     its sides (side_x) and top (top_z)."""
 
-    def __init__(self, name, stations, role="paint", n=3, parent=None, smooth=32, x=0.0):
+    def __init__(self, name, stations, role="paint", n=3, parent=None, smooth=32, x=0.0, fine=0):
         self.st = sorted(stations, key=lambda s: s[0])
+        if fine:   # ease between the stations instead of folding at them
+            from people import _ease
+            m = (len(self.st) - 1) * fine
+            self.st = [tuple(_ease(self.st, k / m)) for k in range(m + 1)]
         self.x = x
         bm = bmesh.new()
         rings = [[bm.verts.new((x + px, st[0], pz)) for (px, pz) in _rrect(*st[1:], n=n)] for st in self.st]
@@ -715,23 +692,7 @@ def coilover(name, p0, p1, r=0.06, spring="accent", body="alloy", turns=6):
     return objs
 
 
-def driver(name, hip, wheel_c, suit="white", helmet="accent", arm_role="white"):
-    """A seated driver for the cars: torso, helmet with visor, arms to the wheel at `wheel_c`.
-    Static (joined into the body)."""
-    hip, wheel_c = Vector(hip), Vector(wheel_c)
-    chest = hip + Vector((0, -0.02, 0.38))
-    neck = chest + Vector((0, 0.0, 0.18))
-    objs = limb(name + "_torso", hip, chest, 0.16, 0.19, suit)
-    head = neck + Vector((0, 0.03, 0.14))
-    objs.append(ball(name + "_helmet", 0.16, head, helmet, scale=(0.95, 1.08, 1.0)))
-    objs.append(box(name + "_visor", (0.22, 0.08, 0.09), head + Vector((0, 0.13, 0.0)), "glass", bev=0.03))
-    objs.append(box(name + "_stripe", (0.05, 0.3, 0.02), head + Vector((0, 0.0, 0.155)), "white", bev=0.008))
-    objs.append(ball(name + "_hans", 0.13, neck + Vector((0, -0.04, -0.02)), "black", scale=(1.4, 1.0, 0.6)))
-    for s in (-1, 1):
-        sh = chest + Vector((s * 0.19, 0, 0.04))
-        grip = wheel_c + Vector((s * 0.15, 0, 0.02))
-        el = sh.lerp(grip, 0.5) + Vector((s * 0.1, -0.02, -0.1))
-        objs += limb(f"{name}_up{s}", sh, el, 0.065, 0.055, arm_role)
-        objs += limb(f"{name}_fo{s}", el, grip, 0.055, 0.045, arm_role)
-        objs.append(ball(f"{name}_glove{s}", 0.05, grip, "black"))
-    return objs
+def driver(name, hip, wheel_c, **_kit):
+    """A seated driver for the cars, joined into the body (people.py)."""
+    import people
+    return people.driver(name, hip, wheel_c)

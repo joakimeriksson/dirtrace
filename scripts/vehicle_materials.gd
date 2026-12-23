@@ -45,7 +45,7 @@ static func _flat(color: Color, metallic: float, roughness: float) -> StandardMa
 
 
 ## How much rust shows through the racers' paint (0 clean, 1 the shader's scrapyard default).
-const PAINT_WEAR := 0.08
+const PAINT_WEAR := 0.17
 
 
 static func paint(color: Color, wear := PAINT_WEAR) -> Material:
@@ -76,6 +76,51 @@ static func accent(color: Color) -> Material:
 	return paint(accent_color(color), 0.05)
 
 
+static func cloth(color: Color, grime := 0.5) -> Material:
+	return _surface("res://shaders/kit_cloth.gdshader", color, {"grime": grime})
+
+
+static func plastic(color: Color, gloss := 0.45, wear := 0.5) -> Material:
+	return _surface("res://shaders/race_plastic.gdshader", color, {"gloss": gloss, "wear": wear})
+
+
+static func _surface(shader: String, color: Color, params: Dictionary) -> Material:
+	var key := "%s_%s_%s" % [shader.get_file(), color.to_html(), params]
+	if not _cache.has(key):
+		var m := FxLib.shader(shader, params)
+		m.set_shader_parameter("color", color)
+		_cache[key] = m
+	return _cache[key]
+
+
+## What the riders and drivers wear, in the racer's colours; null if it isn't race kit.
+static func kit(name: String, color: Color) -> Material:
+	# Real kit is the team colour with white and black, not two bright colours.
+	var second := Color(0.70, 0.68, 0.63) if color.v < 0.75 or color.s > 0.4 else Color(0.14, 0.14, 0.15)
+	match name:
+		"jersey":
+			return cloth(color.lerp(Color(0.5, 0.48, 0.45), 0.12))
+		"jersey2":
+			return cloth(second)
+		"pants":
+			return cloth(Color(0.44, 0.42, 0.39), 0.75)
+		"kit_black":
+			return cloth(Color(0.085, 0.085, 0.09), 0.45)
+		"glove":
+			return cloth(Color(0.12, 0.12, 0.125), 0.6)
+		"strap":
+			return cloth(Color(0.16, 0.16, 0.17), 0.4)
+		"boot":
+			return plastic(Color(0.52, 0.5, 0.46), 0.3, 1.0)
+		"boot2":
+			return plastic(Color(0.1, 0.1, 0.105), 0.35, 0.8)
+		"helmet":
+			return plastic(Color(0.74, 0.73, 0.7).lerp(color, 0.12), 0.62, 0.35)
+		"helmet2":
+			return plastic(color, 0.62, 0.35)
+	return null
+
+
 static func role(name: String) -> Material:
 	if _cache.has(name):
 		return _cache[name]
@@ -88,7 +133,7 @@ static func role(name: String) -> Material:
 		"rubber":
 			m = _flat(Color(0.035, 0.032, 0.03), 0.0, 0.93)
 		"chrome":
-			m = _flat(Color(0.75, 0.73, 0.7), 1.0, 0.22)
+			m = _flat(Color(0.62, 0.6, 0.57), 1.0, 0.34)
 		"glass":
 			m = _flat(Color(0.04, 0.06, 0.08), 0.55, 0.04)
 		"dark":
@@ -107,18 +152,20 @@ static func role(name: String) -> Material:
 			m = _glow(Color(0.8, 0.05, 0.03), Color(1.0, 0.06, 0.03), 2.5)
 		"amber":
 			m = _glow(Color(1.0, 0.55, 0.08), Color(1.0, 0.5, 0.05), 2.5)
+		"goggle":
+			m = _flat(Color(0.5, 0.2, 0.04), 0.85, 0.12)
 		"white":
-			m = _flat(Color(0.86, 0.85, 0.82), 0.0, 0.38)
+			m = _flat(Color(0.74, 0.73, 0.7), 0.0, 0.55)
 		"black":
 			m = _flat(Color(0.025, 0.025, 0.028), 0.0, 0.42)
 		"plastic":
 			m = _flat(Color(0.045, 0.045, 0.05), 0.0, 0.62)
 		"alloy":
-			m = _flat(Color(0.8, 0.8, 0.82), 1.0, 0.3)
+			m = _flat(Color(0.6, 0.6, 0.61), 1.0, 0.46)
 		"gunmetal":
 			m = _flat(Color(0.16, 0.16, 0.17), 0.9, 0.38)
 		"gold":
-			m = _flat(Color(0.9, 0.62, 0.22), 1.0, 0.28)
+			m = _flat(Color(0.72, 0.48, 0.17), 1.0, 0.42)
 		_:
 			return null
 	_cache[name] = m
@@ -128,6 +175,8 @@ static func role(name: String) -> Material:
 ## Swap a model's imported materials for the game's, painting the body in `color` and the
 ## livery's `accent` parts in a colour that contrasts with it.
 static func apply(root: Node, color: Color) -> void:
+	# Bikes and quads wear moulded plastic; only sheet metal is painted and rusts.
+	var moulded := root.find_child("rider_torso", true, false) != null
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh := (mi as MeshInstance3D).mesh
 		if mesh == null:
@@ -140,10 +189,12 @@ static func apply(root: Node, color: Color) -> void:
 			var mat: Material
 			match role_name:
 				"paint":
-					mat = paint(color)
+					mat = plastic(color) if moulded else paint(color)
 				"accent":
-					mat = accent(color)
+					mat = plastic(Color(0.13, 0.13, 0.14)) if moulded else accent(color)
 				_:
-					mat = role(role_name)
+					mat = kit(role_name, color)
+					if mat == null:
+						mat = role(role_name)
 			if mat:
 				(mi as MeshInstance3D).set_surface_override_material(s, mat)

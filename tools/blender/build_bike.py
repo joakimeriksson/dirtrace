@@ -35,7 +35,7 @@ for s in (-1, 1):
     body.append(cyl(f"peg{s}", 0.025, 0.14, (s * 0.2, -0.12, 0.42), "dark", rot=(0, math.pi / 2, 0), verts=8))
 body.append(bent_tube("chain_top", [(-0.13, 0.1, 0.44), (-0.13, RY, R + 0.1)], 0.012, "dark", res=0))
 body.append(bent_tube("chain_bot", [(-0.13, 0.1, 0.36), (-0.13, RY, R - 0.1)], 0.012, "dark", res=0))
-body.append(orient(cyl("sprocket_r", 0.12, 0.012, (0, 0, 0), "gold", verts=24, bev=0), (-0.13, RY, R), (1, 0, 0)))
+body.append(orient(cyl("sprocket_r", 0.1, 0.008, (0, 0, 0), "gunmetal", verts=24, bev=0), (-0.13, RY, R), (1, 0, 0)))
 body.append(orient(cyl("sprocket_f", 0.05, 0.015, (0, 0, 0), "dark", verts=12, bev=0), (-0.13, 0.1, 0.4), (1, 0, 0)))
 body.append(orient(cyl("disc_r", 0.11, 0.008, (0, 0, 0), "chrome", verts=20, bev=0), (0.13, RY, R), (1, 0, 0)))
 body += coilover("shock", (0, -0.2, 0.86), (0, -0.4, 0.46), r=0.05, turns=7)
@@ -63,7 +63,7 @@ for s in (-1, 1):
         (0.18, 0.025, 0.025, 0.66, 1.06, 0.01, 0.01),
         (0.42, 0.025, 0.025, 0.58, 1.06, 0.01, 0.01),
         (0.56, 0.02, 0.02, 0.66, 0.98, 0.01, 0.01),
-    ], "paint", x=s * 0.17)
+    ], "paint", x=s * 0.17, fine=5, smooth=50)
     part(f"shroud_{side}", shroud.obj)
     part(f"shroud_{side}", text(f"shroud_brand{s}", "BRUSVERK", (s * 0.197, 0.36, 0.86), 0.09, (s, 0, 0), (0, 0.4, 1), role="white", width=0.34))
     part(f"shroud_{side}", box(f"shroud_flash{s}", (0.012, 0.36, 0.04), (s * 0.197, 0.36, 0.74), "white", rot=(math.radians(22), 0, 0), bev=0.004))
@@ -72,14 +72,14 @@ for s in (-1, 1):
     part(f"sideplate_{side}", Shell(f"sideplate{s}", [
         (-0.7, 0.012, 0.012, 0.86, 1.02, 0.004, 0.004),
         (-0.24, 0.016, 0.016, 0.7, 1.0, 0.04, 0.02),
-    ], "white", x=s * 0.12).obj)
+    ], "white", x=s * 0.12, fine=5, smooth=50).obj)
     part(f"sideplate_{side}", text(f"side_num{s}", NUM, (s * 0.137, -0.45, 0.9), 0.17, (s, 0, 0), role="black", bold=0.06))
-part("seat", Shell("seat", [(-0.86, 0.1, 0.09, 1.0, 1.06, 0.02, 0.04), (-0.3, 0.13, 0.12, 0.98, 1.08, 0.02, 0.05), (0.15, 0.12, 0.1, 1.02, 1.12, 0.02, 0.05)], "black").obj)
+part("seat", Shell("seat", [(-0.86, 0.1, 0.09, 1.0, 1.06, 0.02, 0.04), (-0.3, 0.13, 0.12, 0.98, 1.08, 0.02, 0.05), (0.15, 0.12, 0.1, 1.02, 1.12, 0.02, 0.05)], "black", fine=5, smooth=50).obj)
 part("rear_fender", Shell("rear_fender", [
     (-1.16, 0.06, 0.05, 1.1, 1.13, 0.01, 0.01),
     (-0.86, 0.12, 0.1, 0.99, 1.04, 0.01, 0.02),
     (-0.6, 0.12, 0.11, 0.94, 1.0, 0.01, 0.02),
-], "paint").obj)
+], "paint", fine=5, smooth=50).obj)
 for o in lamp("taillamp", (0, -1.06, 1.06), (0, -1, 0.3), square=(0.1, 0.04), depth=0.03, lens="taillamp", bezel="black"):
     part("rear_fender", o)
 
@@ -103,7 +103,7 @@ steer.append(bent_tube("bars", [bar_c + Vector((-0.38, -0.08, 0.06)), bar_c + Ve
 steer.append(box("bar_pad", (0.2, 0.06, 0.06), bar_c + Vector((0, 0.0, 0.05)), "accent", bev=0.02))
 for s in (-1, 1):
     steer.append(cyl(f"grip{s}", 0.022, 0.13, bar_c + Vector((s * 0.34, -0.07, 0.055)), "rubber", rot=(0, math.pi / 2, math.radians(s * 12)), verts=10))
-    steer.append(box(f"handguard{s}", (0.14, 0.05, 0.1), bar_c + Vector((s * 0.34, 0.02, 0.06)), "paint", rot=(0, 0, math.radians(s * 12)), bev=0.02))
+    steer.append(box(f"handguard{s}", (0.16, 0.028, 0.085), bar_c + Vector((s * 0.34, 0.02, 0.06)), "paint", rot=(0, 0, math.radians(s * 12)), bev=0.02))
 # Number plate with a small lamp, and the high front fender with a white stripe.
 plate_c = HEAD + axis * 0.04 + Vector((0, 0.13, 0))
 plate_n = Vector((0, math.cos(RAKE), math.sin(RAKE)))
@@ -116,7 +116,7 @@ steer.append(Shell("front_fender", [
     (FY - 0.32, 0.075, 0.07, fender_z - 0.04, fender_z, 0.01, 0.03),
     (FY + 0.05, 0.085, 0.08, fender_z - 0.02, fender_z + 0.03, 0.01, 0.03),
     (FY + 0.38, 0.07, 0.06, fender_z - 0.07, fender_z - 0.04, 0.01, 0.02),
-], "paint").obj)
+], "paint", fine=5, smooth=50).obj)
 steer.append(Shell("front_fender_stripe", [(FY - 0.2, 0.025, 0.025, fender_z - 0.01, fender_z + 0.006, 0.004, 0.004), (FY + 0.05, 0.025, 0.025, fender_z + 0.01, fender_z + 0.036, 0.004, 0.004), (FY + 0.3, 0.025, 0.025, fender_z - 0.05, fender_z - 0.034, 0.004, 0.004)], "white", n=1).obj)
 steer_pivot(join("steer", steer), HEAD, RAKE)
 
@@ -125,7 +125,7 @@ steer_pivot(join("steer", steer), HEAD, RAKE)
 build_rider(hip=(0, -0.38, 1.12), chest=(0, -0.08, 1.48), neck=(0, 0.0, 1.6),
             grips={s: bar_c + Vector((s * 0.34, -0.07, 0.055)) for s in (-1, 1)},
             knees={s: (s * 0.2, 0.15, 0.9) for s in (-1, 1)}, feet={s: (s * 0.2, -0.12, 0.45) for s in (-1, 1)},
-            helmet_role="accent", jersey="paint", pants="white", number=NUM)
+            number=NUM)
 
 join("body", body)
 join_parts()

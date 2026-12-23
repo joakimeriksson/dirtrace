@@ -52,6 +52,11 @@ layers), `wetness` (mud and puddles on the road), `dust_tint`, `plants`, `dust_d
 `tone_shadow`. They live in `tools/track/<name>.json` and are copied into `tracks/<id>/track.json`
 by the baker.
 
+Riders and drivers are built in `tools/blender/people.py` (lofted bodies, kit, helmets) and dressed
+by `vehicle_materials.gd`: `kit_cloth` for fabric, `race_plastic` for helmets, boots and moulded
+bodywork. `rider_rig.gd` moves them; `vehicle.gd` `_sway` rolls and dives the bodies (looks only, the
+physics doesn't change); `lens_dirt.gd` spatters the camera.
+
 After pulling new models or textures, run `godot --headless --path . --import` (or open the
 editor once): running the game alone keeps showing the old imported ones.
 
