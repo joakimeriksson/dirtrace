@@ -33,6 +33,7 @@ uniform float wetness = 0.0;      // 0 dry; 1 a road under water: dark ruts, pud
 uniform vec3 band_pale : source_color = vec3(0.90, 0.74, 0.55);   // the cliffs' beds of stone
 uniform vec3 band_deep : source_color = vec3(0.50, 0.24, 0.19);
 uniform float bands = 0.65;
+uniform float wild = 0.0;         // 1: a trail worn into a hillside, not a road
 uniform float snowline = 100000.0;   // snow lies above this height, on all but the steep faces
 
 varying vec3 world_pos;
@@ -193,6 +194,7 @@ void fragment() {
 		vec3 rn = sample_nrm(rp, 4.5, 0.0, m);
 		float lat = abs(across * 2.0 - 1.0);
 		float rut = exp(-pow((lat - 0.35) / 0.07, 2.0)) + 0.6 * exp(-pow((lat - 0.12) / 0.05, 2.0));
+		rut *= 1.0 - 0.6 * wild;
 		r.rgb *= 1.0 - (0.18 + 0.25 * wetness) * rut * (0.6 + 0.4 * vnoise(p * 0.7));
 		if (snowy) {
 			// Packed snow: the bare patches only show through faintly.
@@ -215,7 +217,7 @@ void fragment() {
 			vec2 g = vec2(texture(splat, suv + vec2(1.5 / fine_size, 0.0)).b - across, texture(splat, suv + vec2(0.0, 1.5 / fine_size)).b - across);
 			float s = across * 2.0 - 1.0;
 			float d = (lat - 0.35) / 0.07;
-			rn.xy += clamp(g * sign(s) * vec2(1.0, -1.0), vec2(-0.06), vec2(0.06)) * d * exp(-d * d) * 9.0 * (1.0 - smoothstep(50.0, 90.0, dist));
+			rn.xy += clamp(g * sign(s) * vec2(1.0, -1.0), vec2(-0.06), vec2(0.06)) * d * exp(-d * d) * 9.0 * (1.0 - 0.7 * wild) * (1.0 - smoothstep(50.0, 90.0, dist));
 		}
 		if (wetness > 0.0) {
 			float pool = smoothstep(1.02 - wetness * 0.55, 1.12 - wetness * 0.55, vnoise(p / 6.0) * 0.7 + vnoise(p / 1.9) * 0.3 + rut * 0.3);
@@ -231,7 +233,20 @@ void fragment() {
 			rn = normalize(mix(rn, rkn, rocky));
 		}
 		// Height-blended edge: gravel pokes through the road edge instead of a soft fade.
-		float hb = clamp((road - 0.5) * 3.0 + (ground.r - 0.45) * 1.2 + 0.5, 0.0, 1.0);
+		float hb = clamp((road - 0.5 + wild * (vnoise(p / 3.3) - 0.5) * 0.7) * 3.0 + (ground.r - 0.45) * 1.2 + 0.5, 0.0, 1.0);
+		// A trail is the same ground, only barer.
+		if (wild > 0.0) {
+			// It comes and goes: beaten dust here, the bare rock of the mountain showing there.
+			r.rgb = mix(r.rgb, ground.rgb * 0.86, 0.6 * wild);
+			float patchy = vnoise(p / 8.0 + 5.0) * 0.55 + vnoise(p / 2.6) * 0.25;
+			if (patchy > 0.2) {
+				vec4 bare = texture(albedo_rough, vec3(p / 7.0, 3.0));
+				vec3 bare_n = texture(normals, vec3(p / 7.0, 3.0)).xyz * 2.0 - 1.0;
+				float through = smoothstep(0.42, 0.62, patchy + bare.r * 0.35) * wild;
+				r = mix(r, bare, through * 0.85);
+				rn = normalize(mix(rn, bare_n, through));
+			}
+		}
 		col = mix(col, r, hb);
 		tn = normalize(mix(tn, rn, hb));
 	}
@@ -263,11 +278,13 @@ void fragment() {
 		vec3 wz = vec3(nz.x, nz.y, 0.0) * sign(n.z);
 		vec3 cn = normalize(n + (wx * bw.x + wy * bw.y + wz * bw.z) * 0.8);
 		float band = sin(world_pos.y * 0.9 + vnoise(p / 23.0) * 4.0) * 0.5 + 0.5;
+		band *= 1.0 - 0.8 * wild;
 		float band2 = sin(world_pos.y * 0.23 + 1.3) * 0.5 + 0.5;
 		c.rgb *= mix(vec3(1.0), strata_tint * 1.25, band * 0.35 + band2 * 0.25);
 		if (!snowy) {
 			// Beds of pale and deep-coloured stone, of uneven thickness, gently folded.
 			float y = world_pos.y + (vnoise(p / 90.0) - 0.5) * 16.0 + (vnoise(p / 14.0) - 0.5) * 1.6;
+			y += wild * (dot(p, vec2(0.34, 0.21)) + (vnoise(p / 45.0) - 0.5) * 30.0);   // tilted, folded beds
 			float bed = vnoise(vec2(y * 0.34, 3.0)) * 0.6 + vnoise(vec2(y * 1.3, 9.0)) * 0.4;
 			float lum = dot(c.rgb, vec3(0.3, 0.55, 0.15));
 			vec3 dyed = mix(band_deep, band_pale, smoothstep(0.32, 0.68, bed)) * (0.35 + lum * 2.1);

@@ -78,7 +78,7 @@ func _materials() -> void:
 
 
 ## A lumpy rock: a sphere pushed in and out by noise, flattened a little, sitting on its base.
-static func rock_mesh(seed: int) -> ArrayMesh:
+static func rock_mesh(seed: int, segments := 28) -> ArrayMesh:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed
 	noise.frequency = 1.1
@@ -86,8 +86,8 @@ static func rock_mesh(seed: int) -> ArrayMesh:
 	var sphere := SphereMesh.new()
 	sphere.radius = 1.0
 	sphere.height = 2.0
-	sphere.radial_segments = 28
-	sphere.rings = 16
+	sphere.radial_segments = segments
+	sphere.rings = segments * 4 / 7
 	var arrays := sphere.get_mesh_arrays()
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var squash := Vector3(1.0 + 0.3 * sin(seed), 0.7 + 0.15 * cos(seed * 1.7), 1.0 + 0.25 * cos(seed))
@@ -118,7 +118,7 @@ func _boulders(list: Array) -> void:
 	var variants := 5
 	var meshes: Array[ArrayMesh] = []
 	for i in variants:
-		meshes.append(rock_mesh(11 + i * 7))
+		meshes.append(rock_mesh(11 + i * 7, 20 if float(race.track.env.get("wild", 0.0)) > 0.0 else 28))
 	var buckets: Array = []
 	for i in variants:
 		buckets.append([])
@@ -126,34 +126,57 @@ func _boulders(list: Array) -> void:
 	body.collision_layer = 1
 	body.set_meta("sound", "rock")
 	add_child(body)
+	# A wild mountain is strewn with thousands of small rocks: simpler meshes, in tiles that are
+	# only drawn nearby.
+	var strewn := {}
+	var wild: bool = float(race.track.env.get("wild", 0.0)) > 0.0
 	for i in list.size():
 		var b: Array = list[i]
-		buckets[i % variants].append(b)
+		if wild and b[3] < 2.0:
+			var key := Vector3i(floori(b[0] / 128.0), floori(b[2] / 128.0), i % 3)
+			if not strewn.has(key):
+				strewn[key] = []
+			strewn[key].append(b)
+		else:
+			buckets[i % variants].append(b)
+	var small: Array[ArrayMesh] = []
+	for i in (3 if wild else 0):
+		small.append(rock_mesh(60 + i * 5, 12))
+	for key in strewn:
+		var tile := _rocks(small[key.z], strewn[key], body)
+		tile.visibility_range_end = 420.0
+		tile.visibility_range_end_margin = 40.0
 	for i in variants:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = meshes[i]
-		mm.instance_count = buckets[i].size()
-		for j in buckets[i].size():
-			var b: Array = buckets[i][j]
-			var s: float = b[3]
-			# On a slope the downhill side would hang in the air: bury steep-ground rocks deeper.
-			var n: Vector3 = race.terrain.normal_at(b[0], b[2])
-			var pos := Vector3(b[0], b[1] - s * (0.25 + 0.9 * (1.0 - n.y)), b[2])
-			var basis := Basis(Vector3.UP, b[4]).scaled(Vector3.ONE * s)
-			mm.set_instance_transform(j, Transform3D(basis, pos))
-			if s > 1.2:
-				var cs := CollisionShape3D.new()
-				var sh := SphereShape3D.new()
-				sh.radius = s * 0.8
-				cs.shape = sh
-				cs.position = pos + Vector3.UP * s * 0.1
-				body.add_child(cs)
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.material_override = _rock_mat if _rock_mat else _snow_rock_material()
-		mmi.visibility_range_end = 1400.0
-		add_child(mmi)
+		if not buckets[i].is_empty():
+			_rocks(meshes[i], buckets[i], body)
+
+
+## One MultiMesh of rocks, with colliders on `body` for the ones big enough to stop a car.
+func _rocks(mesh: ArrayMesh, list: Array, body: StaticBody3D) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = list.size()
+	for j in list.size():
+		var b: Array = list[j]
+		var s: float = b[3]
+		# On a slope the downhill side would hang in the air: bury steep-ground rocks deeper.
+		var n: Vector3 = race.terrain.normal_at(b[0], b[2])
+		var pos := Vector3(b[0], b[1] - s * (0.25 + 0.9 * (1.0 - n.y)), b[2])
+		mm.set_instance_transform(j, Transform3D(Basis(Vector3.UP, b[4]).scaled(Vector3.ONE * s), pos))
+		if s > 1.2:
+			var cs := CollisionShape3D.new()
+			var sh := SphereShape3D.new()
+			sh.radius = s * 0.8
+			cs.shape = sh
+			cs.position = pos + Vector3.UP * s * 0.1
+			body.add_child(cs)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = _rock_mat if _rock_mat else _snow_rock_material()
+	mmi.visibility_range_end = 1400.0
+	add_child(mmi)
+	return mmi
 
 
 func _trees(list: Array) -> void:

@@ -43,7 +43,7 @@ func load_track(dir: String, info: Dictionary) -> void:
 		water.append({"center": Vector3(w.center[0], w.center[1], w.center[2]), "radius": float(w.radius)})
 	snowline = float(info.get("env", {}).get("snowline", INF))
 	for d in info.get("bridges", []):
-		decks.append({"a": Vector3(d.a[0], d.a[1], d.a[2]), "b": Vector3(d.b[0], d.b[1], d.b[2]), "width": float(d.width)})
+		decks.append({"a": Vector3(d.a[0], d.a[1], d.a[2]), "b": Vector3(d.b[0], d.b[1], d.b[2]), "width": float(d.width), "natural": bool(d.get("natural", false))})
 	_build_collision()
 	_build_mesh(far, splat_tex, info)
 
@@ -92,7 +92,7 @@ func _build_mesh(far: PackedFloat32Array, splat_tex: Texture2D, info: Dictionary
 			_material.set_shader_parameter(key, Color(look[key][0], look[key][1], look[key][2]))
 	if look.has("tint_strength"):
 		_material.set_shader_parameter("tint_strength", float(look.tint_strength))
-	for key in ["wetness", "bands", "snowline"]:
+	for key in ["wetness", "bands", "snowline", "wild"]:
 		if look.has(key):
 			_material.set_shader_parameter(key, float(look[key]))
 	var full := _level_mesh(false)

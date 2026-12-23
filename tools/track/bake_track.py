@@ -403,7 +403,7 @@ class Line:
             # The road narrows to the deck over 80 m, so nobody meets the parapet by surprise.
             half = f["length"] / 2.0
             self.w = np.minimum(self.w, f["width"] + np.clip((d - half - 14.0) / 80.0, 0, 1) * 16.0 + np.where(d > half + 94.0, 40.0, 0.0))
-            self.bridges.append({"index": int(c), "length": float(f["length"]), "depth": float(f["depth"]), "width": float(f["width"])})
+            self.bridges.append({"index": int(c), "length": float(f["length"]), "depth": float(f["depth"]), "width": float(f["width"]), "natural": bool(f.get("natural", False))})
         elif kind == "start":
             c = self.index(f["at"])
             d = self.along(c)
@@ -569,7 +569,12 @@ def main():
         turns = ", ".join(f"{kind} turns {deg:.0f} deg at radius {r:.0f} m" for (nm, kind, r, deg) in junctions[-2:])
         print(f"branch '{br.get('name', '?')}': {line.n} m (main takes {span} m), tightest corner {rad.min():.0f} m; {turns}")
 
+    # A wild track is a line across an untouched mountain, not a road built on one: no berms.
+    wild = T.get("wild", 0.0)
     lines = [main_line] + branches
+    if wild:
+        for line in lines:
+            line.berm[:] = 0.0
 
     def cat(attr):
         return np.concatenate([getattr(l, attr) for l in lines])
@@ -661,7 +666,29 @@ def main():
         wedge = smoothstep(10.0, 45.0, np.maximum(over_m, over_b))
     else:
         wedge = 1.0
+    if wild:
+        # The hillside carries on through the trail: it leans with the slope, and it is lumpy,
+        # more so away from the middle where everyone drives. Level at the start and on arches.
+        lean = ndimage.gaussian_filter1d(np.clip((SR - SL) / 100.0, -1.0, 1.0), 12)
+        # Never leaning out of a bend: that would tip everyone over the edge.
+        CV = cat("curv")
+        lean = np.where(lean * CV < 0.0, lean * (1.0 - smoothstep(1 / 900.0, 1 / 300.0, np.abs(CV))), lean)
+        lean = ndimage.gaussian_filter1d(lean, 12)
+        keep = np.ones(len(P))
+        for line, at in zip(lines, np.cumsum([0] + [l.n for l in lines[:-1]])):
+            for b in line.bridges:
+                keep[at:at + line.n] *= smoothstep(b["length"] / 2.0 + 4.0, b["length"] / 2.0 + 24.0, np.abs(line.along(b["index"])))
+            if line.festival:
+                f = line.festival
+                keep[at:at + line.n] *= smoothstep(f["length"] / 2.0, f["length"] / 2.0 + 50.0, np.abs(line.along(f["index"])))
+        out = np.clip(np.abs(lat) / np.maximum(hw, 1.0), 0.0, 1.0)
+        lump = (fbm(gx / 15.0, gz / 15.0, seed + 81, 3) - 0.5) * (0.28 + 1.3 * out ** 2) + (fbm(gx / 4.5, gz / 4.5, seed + 82, 2) - 0.5) * (0.06 + 0.4 * out ** 2)
+        top = top + wild * keep[k] * (np.clip(lat, -hw, hw) * 0.075 * lean[k] * wedge + lump)
     berm_h = BERM[k] * np.where(over < 7.0, np.sin(np.pi * np.clip(over / 7.0, 0, 1)) ** 1.5, 0.0)
+    if wild:
+        # The lip of a drop is a broken rim of harder rock, standing a little proud.
+        edge_drop = smoothstep(8.0, 40.0, np.maximum(np.where(lat < 0, -SL[k], -SR[k]), 0.0)) * wedge * keep[k]
+        berm_h = berm_h + edge_drop * (0.75 + 1.5 * fbm(gx / 7.0, gz / 7.0, seed + 89, 3)) * smoothstep(-1.5, 3.0, edge_dist) * (1.0 - smoothstep(4.5, 9.0, over))
     near = top + berm_h
     side = np.where(lat < 0, SL[k], SR[k])
     blend = np.where(lat < 0, BL[k], BR[k])
@@ -680,10 +707,15 @@ def main():
     # ~100 m so it's a canyon, not a plateau.
     rim = smoothstep(blend + 110.0, blend + 40.0, over)
     cliff = np.maximum(land, ref_y + wall * (0.75 + 0.5 * fbm(gx / 40.0, gz / 40.0, seed + 5, 3)))
+    # On a wild mountain the slope just goes on up from the trail, here gently, there steeply.
+    strayed = over * (0.45 + 1.1 * fbm(gx / 38.0, gz / 38.0, seed + 83, 3)) if wild else over
+    if wild:
+        rim = smoothstep(blend + 190.0, blend + 90.0, over)
+        cliff = np.maximum(land, ref_y + wall * 1.7 * np.clip(strayed / 75.0, 0.0, 1.0) ** 1.2)
     land = land + (cliff - land) * rim * smoothstep(0.0, 1.0, wall)
     # Drops: the ground beside the road falls away below it, steeply within ~50 m of the
     # shoulder, easing back into the landscape further out.
-    fall = ref_y - drop * smoothstep(4.0, 50.0, over) - 2.0 * smoothstep(0.0, 6.0, over)
+    fall = ref_y - drop * smoothstep(4.0 + 3.0 * wild, 50.0, np.maximum(strayed, over * 0.7) if wild else over) - 2.0 * smoothstep(5.0 * wild, 6.0 + 8.0 * wild, over)
     away = smoothstep(blend + 190.0, blend + 80.0, over)
     land = land + (np.minimum(land, fall) - land) * away * smoothstep(0.0, 1.0, drop)
     if T.get("style") == "massif":
@@ -695,6 +727,11 @@ def main():
         # Broken rock right up to the shoulder: the cliffs and drops are faces, not chutes.
         gully = ridged(gx / 46.0, gz / 46.0, seed + 65, 4) - 0.55
         land = land + smoothstep(5.0, 26.0, over) * high * 17.0 * gully
+        if wild:
+            # Nothing has been dug away beside the trail, so no face starts at its edge: how
+            # steeply the ground may climb from there varies, broken up by ribs of rock.
+            rib = 9.0 * ridged(gx / 27.0, gz / 27.0, seed + 84, 4) ** 1.5
+            land = np.minimum(land, ref_y + 0.5 + strayed * 1.25 + rib * smoothstep(3.0, 22.0, over) + 260.0 * smoothstep(55.0, 150.0, over))
         # Rock spires: needles with near-vertical sides and broken tops, clear of the roads.
         srng = np.random.default_rng(seed + 5)
         placed = []
@@ -713,7 +750,7 @@ def main():
             tall = srng.uniform(38.0, 85.0) * (0.85 * smoothstep(rad, rad * 0.45, rr) + 0.15 * smoothstep(rad * 1.7, rad * 0.8, rr))
             land[y0:y1, x0:x1] += tall * (0.86 + 0.28 * fbm(xx / 7.0, zz / 7.0, seed + 64, 2)) * smoothstep(20.0, 34.0, over[y0:y1, x0:x1])
         print(f"{len(placed)} spires")
-    tb = smoothstep(2.0, blend, over)
+    tb = smoothstep(3.0, 14.0, over) if wild else smoothstep(2.0, blend, over)
     h = near + (land - near) * tb
     # Ravines across the track at jumps, so the gap is a real gully and not a pothole.
     for line in lines:
@@ -737,8 +774,10 @@ def main():
         flat = math.hypot(tv[0], tv[2])
         along = ((gx - mid[0]) * tv[0] + (gz - mid[2]) * tv[2]) / flat
         across = np.abs(-(gx - mid[0]) * tv[2] + (gz - mid[2]) * tv[0]) / flat
-        wander = 16.0 * (fbm(gx / 30.0, gz / 30.0, seed + 71, 3) - 0.5) * smoothstep(b["width"], b["width"] + 25.0, across)
-        cut = smoothstep(b["length"] / 2.0 + 0.5, b["length"] / 2.0 - 6.0, np.abs(along + wander)) * smoothstep(190.0, 110.0, across)
+        wander = (44.0 if wild else 16.0) * (fbm(gx / 30.0, gz / 30.0, seed + 71, 3) - 0.5) * smoothstep(b["width"] * 0.6, b["width"] + 25.0, across)
+        # A wild gorge is a gully that has worn down and back, not a slot: leaning, ribbed walls.
+        lean_in = 6.0 + (10.0 + 26.0 * fbm(gx / 19.0, gz / 19.0, seed + 73, 4) if wild else 0.0)
+        cut = smoothstep(b["length"] / 2.0 + 0.5, b["length"] / 2.0 - lean_in, np.abs(along + wander)) * smoothstep(190.0, 110.0, across)
         other = np.abs(main_line.along(b["index"])[np.minimum(k, main_line.n - 1)]) > b["length"] / 2.0 + 40.0
         cut = np.where(other | (k >= main_line.n), cut * smoothstep(10.0, 45.0, over), cut)
         bottom = mid[1] - b["depth"] * (0.8 + 0.4 * fbm(gx / 22.0, gz / 22.0, seed + 72, 3))
@@ -765,6 +804,17 @@ def main():
     mudmask *= 0.55 + 0.45 * fbm(gx / 6.0, gz / 6.0, seed + 11, 3)
     mudmask = np.clip(mudmask * 1.6, 0, 1)
     across = np.clip(lat / np.maximum(hw, 1.0) * 0.5 + 0.5, 0, 1)
+    if wild:
+        # Only a worn trail shows, wandering about inside the driveable strip, wide here and
+        # narrow there, with frayed edges. The rest of the strip is bare hillside.
+        wander = hw * 0.55 * (fbm(gx / 55.0, gz / 55.0, seed + 85, 2) - 0.5) * 2.0
+        core = hw * (0.34 + 0.5 * fbm(gx / 42.0, gz / 42.0, seed + 86, 2))
+        fray = 7.0 * (fbm(gx / 6.0, gz / 6.0, seed + 87, 3) - 0.5)
+        worn = 1.0 - smoothstep(-1.5, 2.5, np.abs(lat - wander) - core + fray)
+        strip = 0.31 * (1.0 - smoothstep(-0.35 * hw, 0.0, edge_dist))
+        trail = np.maximum(worn * (0.72 + 0.5 * fbm(gx / 9.0, gz / 9.0, seed + 88, 2)), strip)
+        road = np.maximum(np.clip(road, 0, 1) * np.clip(trail, 0, 1), 0.55 * pad)
+        across = np.clip((lat - wander) / np.maximum(core, 1.0) * 0.4 + 0.5, 0, 1)
     rockmask = ROCK[k] * road
     water_out = []
     for line in lines:
@@ -810,7 +860,7 @@ def main():
         "main": main_line.export(),
         "branches": [],
         "water": water_out,
-        "bridges": [{key: b[key] for key in ("a", "b", "width", "depth")} for b in main_line.bridges],
+        "bridges": [{key: b[key] for key in ("a", "b", "width", "depth", "natural")} for b in main_line.bridges],
     }
     # Marker posts where the ground falls away beside the road.
     stakes = []
@@ -859,6 +909,20 @@ def main():
         elif o < 60 and rng.random() < 0.012:
             props["wreck"].append([x, y, z, 1.0, float(rng.uniform(0, 6.283))])
 
+    # Loose rock lying where it fell: thick on the ground beside a wild trail, small near it.
+    if wild:
+        for _ in range(int(3600 * wild)):
+            line = lines[int(rng.integers(len(lines)))] if rng.random() < 0.25 else main_line
+            i = int(rng.integers(line.n))
+            off = line.w[i] / 2.0 * 0.8 + rng.exponential(11.0)
+            q = line.p[i] + line.r[i] * off * (1.0 if rng.random() < 0.5 else -1.0)
+            i_, j_ = int(round(q[0] + (FINE - 1) / 2)), int(round(q[2] + (FINE - 1) / 2))
+            if not (8 < i_ < FINE - 8 and 8 < j_ < FINE - 8) or road[j_, i_] > 0.4 or pad[j_, i_] > 0.02 or gorge[j_, i_] > 0.02:
+                continue
+            o = float(over[j_, i_])
+            size = rng.uniform(0.25, 0.8) if o < 3.0 else min(0.5 + rng.exponential(0.7), 0.35 + o * 0.22, 5.0)
+            props["boulder"].append([round(float(q[0]), 2), round(float(h[j_, i_]), 2), round(float(q[2]), 2), round(float(size), 2), round(float(rng.uniform(0, 6.283)), 2)])
+
     # Pine forest (snow tracks): belts and clumps where a slow noise says so, thinning out
     # up the slopes and stopping at the treeline, never on a road or a cliff.
     forest = T.get("forest", 0.0)
@@ -896,7 +960,7 @@ def main():
         return [float(px), float(h[j_, i_]), float(pz), 1.0, math.atan2(line.t[i, 0], line.t[i, 2])]
 
     m = main_line
-    for i in range(0, m.n, 3):
+    for i in range(0, 0 if wild else m.n, 3):
         cv = m.curv[i]
         if abs(cv) > 1 / 120.0 and rng.random() < 0.35:
             side_sign = -1.0 if cv > 0 else 1.0   # outside of the corner
@@ -907,14 +971,14 @@ def main():
             if spot:
                 props["tyres"].append(spot)
     for i in range(0, m.n, 40):
-        if rng.random() < 0.5:
+        if rng.random() < (0.8 if wild else 0.5):
             continue
         side_sign = 1.0 if rng.random() < 0.5 else -1.0
         if (m.side_r[i] if side_sign > 0 else m.side_l[i]) > 0:
             continue
         spot = beside(m, i, (m.w[i] / 2 + 8.0) * side_sign)
         if spot:
-            props["banner" if rng.random() < 0.6 else "scrapwall"].append(spot)
+            props["banner" if wild or rng.random() < 0.6 else "scrapwall"].append(spot)
     # Spectator spots: knots of people (and their noise) at the jumps, crests, splashes and the
     # tightest corners, on whichever side has no cliff, at least 160 m apart along the lap and
     # clear of the festival. Each: [x, y, z, side, yaw, road x, road z].

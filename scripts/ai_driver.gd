@@ -147,6 +147,8 @@ func _physics_process(delta: float) -> void:
 	# Fastest speed that still lets it slow down for each corner coming up.
 	var g := 14.0
 	var grip: float = vehicle.def.grip * 0.62 * skill
+	# Open mountainside: lumpy ground lets go sooner than a road, and there is a drop beside it.
+	grip *= 1.0 - 0.22 * float(track.env.get("wild", 0.0))
 	var allowed := INF
 	var reach := int((speed * 2.0 + 20.0) / track.step)
 	var here_y: float = line.points[i].y

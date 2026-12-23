@@ -84,9 +84,13 @@ and back down. What makes it a mountain is in its JSON and works for any track:
 
 - terrain `"style": "massif"`: the ground between the roads is filled in as one mountain, and
   falls away outside them. `"stakes"` puts marker posts along the long drops.
-- a `bridge` feature: the baker carves a gorge under the road, and `scripts/mountain.gd` builds
-  a timber trestle across it with its own collider. The terrain is a heightmap with nothing
-  under it, so `Terrain.deck_at()` is what knows about bridge decks.
+- `"wild": 1` in both terrain and env: an untouched mountain with a trail worn into it, not a
+  road. No walls start at the trail's edge: the hillside leans and bumps on through it, with
+  loose rock beside it and a broken rim along the drops. The driveable strip is wider than the
+  trail that shows. The AI corners more carefully there.
+- a `bridge` feature: the baker carves a gorge under the road, and `scripts/mountain.gd` spans it
+  with a timber trestle or, with `"natural": true`, a rock arch, each with its own collider. The
+  terrain is a heightmap with nothing under it, so `Terrain.deck_at()` knows about the decks.
 - env `"snowline"` (snow above this height), `"cloud_sea"` (height of the clouds in the valleys)
   and `"fall"` (this far below the road counts as a wreck; you go back to where you left it).
 - festival `"effigy": true`: the burning timber ibex.

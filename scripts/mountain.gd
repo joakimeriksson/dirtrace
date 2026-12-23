@@ -35,7 +35,10 @@ func build(p_race, festival: Festival) -> void:
 	_kit.materials["marker"] = paint
 	_kit.materials["ember"] = FxLib.shader("res://shaders/ember_wood.gdshader")
 	for d in terrain.decks:
-		_bridge(d)
+		if d.natural:
+			_arch(d)
+		else:
+			_bridge(d)
 	_stakes(info.get("stakes", []))
 	if burning:
 		_ibex(festival)
@@ -152,6 +155,75 @@ func _bridge(d: Dictionary) -> void:
 			_kit.tube("iron", p - Vector3.UP, p + Vector3.UP * 2.0, 0.08)
 			_kit.cyl("iron", Transform3D(Basis(), p + Vector3.UP * 2.1), 0.26, 0.4, 0.42)
 			_fire(p + Vector3.UP * 2.3, 0.5, 2.6, 12.0)
+
+
+## A natural arch: the rock the gorge never cut through. A worn, dusty top with crumbling lips,
+## thin in the middle and spreading into the walls at both ends.
+func _arch(d: Dictionary) -> void:
+	var a: Vector3 = d.a
+	var b: Vector3 = d.b
+	var length := a.distance_to(b)
+	var fwd := (b - a) / length
+	var right := Vector3(-fwd.z, 0.0, fwd.x).normalized()
+	var up := right.cross(fwd).normalized()
+	var half: float = d.width * 0.5
+	var noise := FastNoiseLite.new()
+	noise.seed = 5
+	noise.frequency = 0.11
+	noise.fractal_octaves = 4
+	const TOP := 13
+	const UNDER := 19
+	var around := TOP + UNDER
+	var over := 6.0   # how far it runs on into the ground at each end
+	var steps := int((length + over * 2.0) / 1.2)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in steps + 1:
+		var s := -over + (length + over * 2.0) * i / steps
+		var e := clampf(absf(s / length * 2.0 - 1.0), 0.0, 1.25)
+		# Past the walls it narrows, so its ends are buried in them.
+		var wide := (half + 1.4) * (1.0 - 0.45 * smoothstep(0.0, over, maxf(-s, s - length)))
+		var thick := 3.6 + 15.0 * pow(minf(e, 1.0), 2.6)
+		for k in around:
+			var x: float
+			var y: float
+			if k < TOP:
+				x = lerpf(-1.0, 1.0, float(k) / (TOP - 1)) * wide
+				var lip := smoothstep(half - 0.6, half + 0.7, absf(x))
+				var p := a + fwd * s + right * x
+				y = lip * (0.35 + 0.8 * absf(noise.get_noise_2d(p.x * 3.0, p.z * 3.0))) + noise.get_noise_2d(p.x * 4.0, p.z * 4.0) * 0.07 - 0.03
+				# Slip under the trail at each end.
+				y -= smoothstep(length * 0.5 - 1.0, length * 0.5 + 5.0, absf(s - length * 0.5)) * 1.6
+			else:
+				var t := PI * float(k - TOP + 1) / (UNDER + 1)
+				x = cos(t) * wide * (1.0 + 0.12 * sin(t))
+				y = -pow(sin(t), 0.7) * thick
+				var q := a + fwd * s + right * x + up * y
+				var bite := noise.get_noise_3dv(q) * 2.6 * sin(t)
+				x += cos(t) * bite * 1.6
+				y -= bite
+			st.add_vertex(a + fwd * s + right * x + up * y)
+	for i in steps:
+		for k in around:
+			var p0 := i * around + k
+			var p1 := i * around + (k + 1) % around
+			for v in [p0, p0 + around, p1, p1, p0 + around, p1 + around]:
+				st.add_index(v)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = "Arch"
+	mi.mesh = st.commit()
+	mi.material_override = get_parent()._pbr("rock_boulder_cracked", 7.0, WorldEnv._color(race.track.env, "rock_tint", Color.WHITE))
+	add_child(mi)
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.set_meta("sound", "rock")
+	add_child(body)
+	var basis := Basis(right, up, -fwd)
+	_slab(body, Transform3D(basis, a + fwd * length * 0.5 - up * 0.53), Vector3(d.width + 2.0, 1.0, length))
+	for side in [-1.0, 1.0]:
+		_slab(body, Transform3D(basis, a + fwd * length * 0.5 + right * side * (half + 0.9)), Vector3(0.9, 1.0, length))
 
 
 func _slab(body: StaticBody3D, xf: Transform3D, size: Vector3) -> void:
