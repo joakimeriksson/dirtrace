@@ -97,6 +97,12 @@ var rider: Node3D
 ## watches it.
 var husk: RigidBody3D
 var _hidden: Array[Node3D] = []
+## How it was moving just before the last hard hit.
+var impact_velocity := Vector3.ZERO
+## How crushed each side is, 0..1 (the models' dent_* shapes, see add_dents in common.py).
+var dents := {"front": 0.0, "rear": 0.0, "left": 0.0, "right": 0.0, "roof": 0.0}
+var _bendable: Array[MeshInstance3D] = []
+var _loose: LooseParts
 var _layers := Vector2i(2, 1 | 2)
 var _visual_base := Transform3D.IDENTITY
 var _lean := 0.0   ## bikes: visual lean angle, + to the right
@@ -154,6 +160,7 @@ func _ready() -> void:
 		var ib: Vector3 = def.inertia_box
 		inertia = Vector3(ib.y * ib.y + ib.z * ib.z, ib.x * ib.x + ib.z * ib.z, ib.x * ib.x + ib.y * ib.y) * mass / 12.0
 	RiderRig.attach(self)
+	_loose = LooseParts.new(self)
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, _mount_height() + def.com_y, 0.0)
 	body_entered.connect(_on_body_entered)
@@ -201,6 +208,9 @@ func _build_visual() -> void:
 	for n in _visual.find_children("part_*", "Node3D", true, false):
 		parts.append(n)
 	rider = _visual.find_child("rider", true, false) as Node3D
+	for mi in _visual.find_children("*", "MeshInstance3D", true, false):
+		if mi.get_blend_shape_count() > 0:
+			_bendable.append(mi)
 
 
 func _local_to_visual(node: Node3D, p: Vector3) -> Vector3:
@@ -354,6 +364,7 @@ func _physics_process(delta: float) -> void:
 	_track_flip(delta, up)
 	_accumulate_dirt(delta, speed_ratio)
 	_update_wheel_visuals(delta)
+	_loose.step(delta)
 
 
 ## The four (or two) struts: spring, damper, and the tyre's friction circle.
@@ -687,12 +698,17 @@ func _check_crash(vel: Vector3, delta: float) -> void:
 	var eff := Vector2(dv.x, dv.z).length() + absf(dv.y) * 0.35
 	if eff > 4.0 and _hit_quiet <= 0.0 and get_contact_count() > 0:
 		_hit_quiet = 0.25
+		impact_velocity = _prev_vel
 		hit_kind = _contact_kind()
 		var strength := clampf(eff / def.crash_dv, 0.0, 1.0)
 		hit.emit(strength)
-		if strength > 0.3 and eff <= def.crash_dv:
-			# The side that took it: the hit pushed the body away from it.
-			Wreckage.knock_off(self, (global_basis.inverse() * -dv).normalized(), strength)
+		# The side that took it: the hit pushed the body away from it.
+		var from := (global_basis.inverse() * -dv).normalized()
+		_dent(from, strength * randf_range(0.5, 0.8), 0.7)
+		if strength > 0.12 and eff <= def.crash_dv:
+			rattle(from, strength)
+		if strength > 0.45 and eff <= def.crash_dv:
+			Wreckage.knock_off(self, from, strength)
 		damage = minf(damage + eff / def.crash_dv * 0.25, 1.0)
 	var soft := _contact_kind() == "rubber"
 	if soft and eff > 2.0:
@@ -718,9 +734,53 @@ func _contact_kind() -> String:
 	return kind
 
 
+## Shake the bolt-on parts loose on the side a knock came from.
+func rattle(dir: Vector3, strength: float) -> void:
+	if _loose and not is_wrecked:
+		_loose.shake(dir, strength)
+
+
+## Crush the sides facing `dir` (the vehicle's frame) by up to `amount`, never past `most`.
+func _dent(dir: Vector3, amount: float, most: float) -> void:
+	for side in [["front", -dir.z], ["rear", dir.z], ["left", -dir.x], ["right", dir.x], ["roof", dir.y]]:
+		var push: float = clampf(float(side[1]) * 1.15 - 0.15, 0.0, 1.0)
+		if push > 0.0:
+			dents[side[0]] = maxf(dents[side[0]], minf(dents[side[0]] + amount * push, most))
+	_show_dents()
+
+
+func _show_dents() -> void:
+	for mi in _bendable:
+		for side in dents:
+			var i := mi.find_blend_shape_by_name("dent_" + side)
+			if i >= 0:
+				mi.set_blend_shape_value(i, dents[side])
+
+
+## Wrecked: badly crushed where it was hit, and bent all over.
+func crumple(reason: String) -> void:
+	for side in dents:
+		dents[side] = maxf(dents[side], randf_range(0.1, 0.35))
+	match reason:
+		"flipped":
+			dents.roof = randf_range(0.8, 1.0)
+		"overheat":
+			dents.front = randf_range(0.5, 0.8)
+		_:
+			var worst := "front"
+			for side in dents:
+				if dents[side] > dents[worst]:
+					worst = side
+			dents[worst] = 1.0
+			dents.roof = maxf(dents.roof, randf_range(0.2, 0.7))
+	_show_dents()
+
+
 func wreck(reason: String) -> void:
 	if is_wrecked:
 		return
+	if reason != "crash":
+		impact_velocity = linear_velocity
 	is_wrecked = true
 	boosting = false
 	_wreck_time = RESPAWN_DELAY
@@ -755,6 +815,10 @@ func respawn() -> void:
 		if is_instance_valid(n):
 			n.visible = true
 	_hidden.clear()
+	_loose.reset()
+	for side in dents:
+		dents[side] = randf_range(0.0, 0.12)
+	_show_dents()
 	_visual.visible = true
 	husk = null
 	freeze = false

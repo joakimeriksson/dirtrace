@@ -21,6 +21,7 @@ extends Camera3D
 const MODES := [[1.0, 1.0], [1.45, 1.35], [0.0, 0.0]]   # distance and height scale; last = bumper
 var mode := 0
 var _shake := 0.0
+var _swing := 1.0               ## which way the crash camera drifts round the wreck
 var _bank := 0.0                ## rolls a little into the turns
 var _dip := Vector2.ZERO        ## landings push it down and it springs back: [offset, velocity]
 var _pull := 0.0                ## hangs back under acceleration, closes up under braking
@@ -86,14 +87,17 @@ static func _flat(v: Vector3) -> Vector3:
 	return v.normalized() if v.length_squared() > 0.0001 else Vector3.FORWARD
 
 
-## Crash cam: pull back and up, keep the tumbling, burning husk in the middle of the frame.
+## Crash cam: drops low beside the wreck and drifts round it, so it tumbles against the sky.
 func _crash_cam(delta: float) -> void:
 	var focus := target.husk.global_position
+	var going := target.husk.linear_velocity
+	_pos += Vector3(going.x, 0.0, going.z) * 0.85 * delta   # flies along with it
 	var away := _pos - focus
 	away.y = 0.0
 	if away.length() < 0.5:
 		away = -_heading
-	var want := focus + away.normalized() * 10.0 * _size + Vector3.UP * 4.5 * _size
+	away = away.normalized().rotated(Vector3.UP, _swing * 0.5 * delta)
+	var want := focus + away * 9.0 * _size + Vector3.UP * 2.3 * _size
 	_pos = _pos.lerp(want, 1.0 - exp(-2.5 * delta))
 	var space := get_world_3d().direct_space_state
 	var q := PhysicsRayQueryParameters3D.create(_pos + Vector3.UP * 30.0, _pos + Vector3.DOWN * 5.0, 1)
@@ -101,7 +105,7 @@ func _crash_cam(delta: float) -> void:
 	if not hit.is_empty() and _pos.y < hit.position.y + 1.5:
 		_pos.y = hit.position.y + 1.5
 	global_position = _pos
-	look_at(focus + Vector3.UP * 0.5, Vector3.UP)
+	look_at(focus + Vector3.UP * 1.3 * _size, Vector3.UP)
 	if _shake > 0.001:
 		h_offset = randf_range(-1.0, 1.0) * _shake * shake_strength
 		v_offset = randf_range(-1.0, 1.0) * _shake * shake_strength

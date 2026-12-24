@@ -44,27 +44,10 @@ func add(body: RigidBody3D, xform: Transform3D, kind: String, life: float) -> vo
 
 ## Flames and smoke on a piece for `seconds` (a burning husk, a fuel drum).
 func add_fire(body: Node3D, seconds: float, size := 1.0) -> void:
-	var fire := _fire_emitter(size)
-	var smoke := _smoke_emitter(size)
+	var fire := Blaze.new()
+	fire.seconds = seconds
+	fire.size = size
 	body.add_child(fire)
-	body.add_child(smoke)
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.55, 0.2)
-	light.light_energy = 3.0 * size
-	light.omni_range = 9.0 * size
-	light.position = Vector3.UP * 1.2
-	light.shadow_enabled = false
-	body.add_child(light)
-	# Flicker, then die down.
-	var tw := light.create_tween().set_loops(int(seconds / 0.24))
-	tw.tween_property(light, "light_energy", 1.6 * size, 0.12)
-	tw.tween_property(light, "light_energy", 3.2 * size, 0.12)
-	get_tree().create_timer(seconds).timeout.connect(func():
-		if is_instance_valid(fire):
-			fire.emitting = false
-			smoke.amount_ratio = 0.4
-		if is_instance_valid(light):
-			light.queue_free())
 
 
 func _physics_process(delta: float) -> void:
@@ -105,6 +88,60 @@ func _on_piece_hit(_other: Node, p: Dictionary) -> void:
 	Sfx.play_at(SOUNDS.get(p.kind, "debris_hit"), body.global_position, randf_range(0.9, 1.15), -2.0 + power * 4.0, 10.0, power)
 
 
+## Bits of flame shed by a burning lump as it flies.
+static func ember_trail(size: float) -> GPUParticles3D:
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	m.emission_sphere_radius = 0.15 * size
+	m.direction = Vector3.UP
+	m.spread = 60.0
+	m.initial_velocity_max = 1.5
+	m.gravity = Vector3(0, 2.0, 0)
+	m.scale_min = 0.7
+	m.scale_max = 1.4
+	m.scale_curve = FxLib.grow_curve(1.0, 0.25)
+	m.angle_max = 360.0
+	m.color_ramp = FxLib.ramp([Color(0.7, 0.5, 0.3, 0.9), Color(0.7, 0.32, 0.1, 0.7), Color(0.12, 0.03, 0.01, 0.0)], [0.0, 0.4, 1.0])
+	var p := GPUParticles3D.new()
+	p.amount = 26
+	p.lifetime = 0.42
+	p.process_material = m
+	p.draw_pass_1 = FxLib.quad(1.5 * size, "fire")
+	p.local_coords = false
+	p.visibility_aabb = AABB(Vector3(-30, -30, -30), Vector3(60, 60, 60))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+## Black smoke pouring off something that may be moving.
+static func smoke_trail(size: float, amount := 46, life := 4.2) -> GPUParticles3D:
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	m.emission_sphere_radius = 0.4 * size
+	m.direction = Vector3.UP
+	m.spread = 18.0
+	m.initial_velocity_min = 1.2
+	m.initial_velocity_max = 3.0
+	m.gravity = Vector3(0.9, 1.2, 0.3)
+	m.damping_min = 0.4
+	m.damping_max = 0.9
+	m.scale_min = 0.8
+	m.scale_max = 1.4
+	m.scale_curve = FxLib.grow_curve(0.8, 3.6)
+	m.angle_max = 360.0
+	m.color_ramp = FxLib.ramp([Color(0.05, 0.045, 0.04, 0.0), Color(0.06, 0.05, 0.045, 0.75), Color(0.2, 0.18, 0.16, 0.0)], [0.0, 0.12, 1.0])
+	var p := GPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = life
+	p.process_material = m
+	p.draw_pass_1 = FxLib.quad(1.7 * size, "dust")
+	p.local_coords = false
+	p.visibility_aabb = AABB(Vector3(-40, -30, -40), Vector3(80, 90, 80))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+## A small steady fire of soft tongues: torches, braziers, the ibex.
 static func _fire_emitter(size: float) -> GPUParticles3D:
 	var m := ParticleProcessMaterial.new()
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
@@ -128,32 +165,5 @@ static func _fire_emitter(size: float) -> GPUParticles3D:
 	p.local_coords = false
 	p.position = Vector3.UP * 0.6
 	p.visibility_aabb = AABB(Vector3(-10, -5, -10), Vector3(20, 20, 20))
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return p
-
-
-static func _smoke_emitter(size: float) -> GPUParticles3D:
-	var m := ParticleProcessMaterial.new()
-	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	m.emission_sphere_radius = 0.6 * size
-	m.direction = Vector3.UP
-	m.spread = 15.0
-	m.initial_velocity_min = 2.0
-	m.initial_velocity_max = 4.0
-	m.gravity = Vector3(0.8, 1.2, 0.3)
-	m.damping_min = 0.5
-	m.damping_max = 1.0
-	m.scale_curve = FxLib.grow_curve(0.6, 3.5)
-	m.angle_min = 0.0
-	m.angle_max = 360.0
-	m.color_ramp = FxLib.ramp([Color(0.05, 0.045, 0.04, 0.0), Color(0.07, 0.06, 0.05, 0.8), Color(0.22, 0.2, 0.18, 0.0)], [0.0, 0.12, 1.0])
-	var p := GPUParticles3D.new()
-	p.amount = 28
-	p.lifetime = 4.5
-	p.process_material = m
-	p.draw_pass_1 = FxLib.quad(2.2 * size, "dust")
-	p.local_coords = false
-	p.position = Vector3.UP * 1.2
-	p.visibility_aabb = AABB(Vector3(-20, -5, -20), Vector3(40, 50, 40))
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return p

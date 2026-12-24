@@ -46,9 +46,9 @@ static func noise() -> NoiseTexture2D:
 
 ## Tell the dust where the sun is and how bright the day is (see puff.gdshader).
 static func set_sun(sun: DirectionalLight3D, sky_light: Color) -> void:
+	scorch_texture()   # painted now, not in the middle of the first crash
 	var c := sun.light_color.srgb_to_linear() * sun.light_energy
-	for kind in ["dust", "splash"]:
-		var m := billboard(kind) as ShaderMaterial
+	for m in [billboard("dust"), billboard("splash"), sheet_quad("blast").material, sheet_quad("burn").material]:
 		m.set_shader_parameter("to_sun", sun.basis.z)
 		m.set_shader_parameter("sun_light", Vector3(c.r, c.g, c.b))
 		m.set_shader_parameter("sky_light", Vector3(sky_light.r, sky_light.g, sky_light.b))
@@ -64,8 +64,48 @@ static func shader(path: String, params := {}) -> ShaderMaterial:
 	return m
 
 
+## A card, one metre square, that plays the simulated fire `kind`: "blast" (an explosion) or "burn"
+## (a wreck on fire, looping). See fire_sheet.gdshader for what each instance can set.
+static func sheet_quad(kind: String) -> QuadMesh:
+	var key := "sheet_" + kind
+	if not _materials.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/fire_sheet.gdshader")
+		m.set_shader_parameter("smoke_sheet", load("res://assets/fx/%s_smoke.png" % kind))
+		m.set_shader_parameter("fire_sheet", load("res://assets/fx/%s_fire.png" % kind))
+		m.set_shader_parameter("loops", kind == "burn")
+		m.set_shader_parameter("forward", 0.2 if kind == "burn" else 0.0)
+		_materials[key] = m
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE
+	q.material = _materials[key]
+	return q
+
+
+static var _scorch: Texture2D
+
+
+## A ragged burnt patch: black in the middle, torn and streaky toward the rim.
+static func scorch_texture() -> Texture2D:
+	if _scorch:
+		return _scorch
+	var n := FastNoiseLite.new()
+	n.frequency = 0.035
+	n.fractal_octaves = 4
+	var img := Image.create_empty(128, 128, true, Image.FORMAT_RGBA8)
+	for y in 128:
+		for x in 128:
+			var c := Vector2(x - 63.5, y - 63.5) / 63.5
+			var ray := n.get_noise_2d(cos(c.angle()) * 60.0, sin(c.angle()) * 60.0)
+			var r := c.length() * (1.0 + ray * 0.7) + n.get_noise_2d(x, y) * 0.35
+			img.set_pixel(x, y, Color(0.03, 0.026, 0.022, smoothstep(0.85, 0.2, r) * 0.86 * smoothstep(1.0, 0.85, c.length())))
+	img.generate_mipmaps()
+	_scorch = ImageTexture.create_from_image(img)
+	return _scorch
+
+
 ## Billboard quad material: "dust" (lit, torn puffs), "splash" (small clods and drops, seen up
-## close too), "fire" (additive, HDR), "spark" and "flake" (plain soft dots).
+## close too), "fire" (additive, HDR), "spark" and "flake" (plain soft dots), "streak" (a spark drawn out along its flight).
 static func billboard(kind: String) -> Material:
 	if _materials.has(kind):
 		return _materials[kind]
@@ -92,6 +132,14 @@ static func billboard(kind: String) -> Material:
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 			m.albedo_color = Color(6.0, 3.5, 1.2)
+		"streak":
+			m.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			m.albedo_color = Color(5.0, 2.7, 0.9)
+			m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+			m.distance_fade_min_distance = 3.0
+			m.distance_fade_max_distance = 9.0
 		"flake":
 			m.albedo_color = Color(1.4, 1.45, 1.5)
 	_materials[kind] = m

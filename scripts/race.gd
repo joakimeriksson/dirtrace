@@ -65,6 +65,8 @@ func _ready() -> void:
 	add_child(camera)
 	camera.set_target(player)
 	camera.current = true
+	# Under the ground in front of the grid, while everyone waits for the lights.
+	preload("res://scripts/explosion.gd").rehearse(self, player.global_position - player.global_basis.z * 26.0 + Vector3.DOWN * 7.0)
 	var look: Dictionary = track.info.get("env", {})
 	if look.get("snowfall", 0.0) > 0.0:
 		var snow := Snowfall.new()
@@ -286,6 +288,7 @@ func _mark_player() -> void:
 	tag.outline_size = 18
 	tag.position = Vector3.UP * (player.def.box.y + 1.8)
 	player.add_child(tag)
+	player.wrecked.connect(tag.hide.unbind(1))   # lets go by itself when the tag is freed
 	var tw := tag.create_tween()
 	tw.tween_interval(_countdown + 6.0)
 	tw.tween_property(tag, "modulate:a", 0.0, 1.0)
@@ -499,36 +502,55 @@ func _end_race() -> void:
 func _on_wrecked(reason: String, v: Vehicle) -> void:
 	if Game.autopilot() and not Game.demo():
 		print("  WRECK %s (%s) %s at main %d" % [v.racer_name, v.def.id, reason, _state[v].main])
-	var size: float = {"overheat": 1.6, "flipped": 0.6}.get(reason, 1.0)
+	var size: float = {"overheat": 1.5, "flipped": 0.7}.get(reason, 1.0)
 	var where := v.husk.global_position if v.husk else v.global_position
-	var explosion := preload("res://scripts/explosion.gd").new()
-	add_child(explosion)
-	explosion.burst(where, size)
 	var watched := v == camera.target
-	var sound := "wreck" if reason == "overheat" else "explosion"
+	var tumble := v.husk.get_node("Tumble") as Tumble
+	tumble.watched = watched
+	tumble.dust_color = Tumble.airborne(v.dust_color)
+	tumble.blew_up.connect(_blow_up.bind(size, tumble.dust_color, watched, reason))
+	# The hit itself: metal folding up. The bang comes when the fuel catches.
+	if reason != "overheat":
+		var crunch := "rollover" if reason == "flipped" else "car_tbone"
+		if v == player:
+			Sfx.play(crunch, 0.9, 2.0)
+		else:
+			Sfx.play_at(crunch, where, 0.9, 0.0, 35.0)
 	if v == player:
-		Sfx.play(sound, 1.0, 0.0)
 		hud.wrecked(reason)
-	else:
-		Sfx.play_at(sound, where, 1.0, 0.0, 40.0)
 	if watched:
-		_slow_motion()
+		_slow_motion(0.3, 0.45)
 	# Bits of the car coming back down a moment later.
 	get_tree().create_timer(0.35).timeout.connect(func():
 		Sfx.play_at("debris", where, 1.0, 0.0 if watched else -4.0, 25.0, 1.0 if size > 1.0 else 0.7, watched))
+
+
+## The tank of a wrecked vehicle goes up.
+func _blow_up(at: Vector3, going: Vector3, size: float, dust: Color, watched: bool, reason: String) -> void:
+	var explosion := preload("res://scripts/explosion.gd").new()
+	explosion.dust_color = dust
+	explosion.drift = Vector3(going.x, maxf(going.y, 0.0) * 0.3, going.z).limit_length(22.0) * 0.6
+	add_child(explosion)
+	explosion.burst(at, size)
+	var sound := "wreck" if reason == "overheat" else "explosion"
+	if watched:
+		Sfx.play(sound, 1.0, 0.0)
+		_slow_motion(0.22, 0.55)
+	else:
+		Sfx.play_at(sound, at, 1.0, 0.0, 40.0)
 
 
 var _slowmo: Tween
 
 
 ## The crash you're watching plays out in slow motion for a moment.
-func _slow_motion() -> void:
+func _slow_motion(pace: float, hold: float) -> void:
 	if _slowmo and _slowmo.is_valid():
 		_slowmo.kill()
-	Engine.time_scale = 0.3
+	Engine.time_scale = pace
 	_slowmo = create_tween().set_ignore_time_scale(true)
-	_slowmo.tween_interval(0.7)
-	_slowmo.tween_method(func(t: float): Engine.time_scale = t, 0.3, 1.0, 0.9)
+	_slowmo.tween_interval(hold)
+	_slowmo.tween_method(func(t: float): Engine.time_scale = t, pace, 1.0, 0.8)
 
 
 func _exit_tree() -> void:

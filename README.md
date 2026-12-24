@@ -52,6 +52,20 @@ layers), `wetness` (mud and puddles on the road), `dust_tint`, `plants`, `dust_d
 `tone_shadow`. They live in `tools/track/<name>.json` and are copied into `tracks/<id>/track.json`
 by the baker.
 
+### Damage, crashes and explosions
+
+- **Dents.** `add_dents()` in `tools/blender/common.py` gives every body and bolt-on part five shape keys
+  (`dent_front`, `_rear`, `_left`, `_right`, `_roof`). `Vehicle` mixes them by where the knocks land.
+- **Loose parts.** `loose_parts.gd`: a knock works panels loose; they hang from one end, flap and bang, and the worst
+  tear off after a while. The aerial and mud flaps always swing.
+- **Wrecks.** `wreckage.gd` throws off some wheels and parts and turns the rest into a crumpled husk; `tumble.gd` rides
+  on it (sparks, dust, thumps) and lights the fuse: the tank blows half a second or so after the hit, or when the husk
+  comes down hard. How likely, by kind of wreck, is in `Wreckage.SEVERITY`.
+- **Fire.** The fireball and the flames are real gas simulations baked to 8x8 sheets by `tools/fx/bake_fire.py`
+  (`assets/fx/`, a few minutes each) and lit by the track's sun in `shaders/fire_sheet.gdshader`.
+- **Look at it:** `DR_SHOTS=<dir> godot --path . res://tools/crash_view.tscn` (every dent, then one crash;
+  `DR_ONLY=dents|boom`, `DR_VEHICLE=`, `DR_SPEED=`).
+
 Riders and drivers are built in `tools/blender/people.py` (lofted bodies, kit, helmets) and dressed
 by `vehicle_materials.gd`: `kit_cloth` for fabric, `race_plastic` for helmets, boots and moulded
 bodywork. `rider_rig.gd` moves them; `vehicle.gd` `_sway` rolls and dives the bodies (looks only, the

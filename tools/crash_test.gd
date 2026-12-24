@@ -75,9 +75,12 @@ func _on_wreck(reason: String, v: Vehicle) -> void:
 			if not w.node.visible:
 				wheels_off += 1
 	print("t=%.2f %s WRECKED (%s): %d/%d parts off, %d wheels off, husk=%s, debris=%d" % [t, v.def.id, reason, lost, v.parts.size(), wheels_off, v.husk != null, get_tree().get_nodes_in_group("debris").size()])
-	var e := preload("res://scripts/explosion.gd").new()
-	add_child(e)
-	e.burst(v.husk.global_position if v.husk else v.global_position, {"overheat": 1.6, "flipped": 0.6}.get(reason, 1.0))
+	var size: float = {"overheat": 1.5, "flipped": 0.7}.get(reason, 1.0)
+	(v.husk.get_node("Tumble") as Tumble).blew_up.connect(func(at: Vector3, _going: Vector3):
+		print("t=%.2f %s BLEW UP, debris=%d" % [t, v.def.id, get_tree().get_nodes_in_group("debris").size()])
+		var e := preload("res://scripts/explosion.gd").new()
+		add_child(e)
+		e.burst(at, size))
 
 
 func _physics_process(delta: float) -> void:

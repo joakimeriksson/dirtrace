@@ -4,12 +4,20 @@ extends Node3D
 ## send tyres flying, and not wreck. DR_SHOTS=<dir> saves frames.
 
 class FlatGround:
+	var snowy := false
+
 	func height_at(_x: float, _z: float) -> float:
 		return 0.0
 
 
+class BareTrack:
+	var env := {}
+	var props := {}
+
+
 class StandIn:
 	var terrain := FlatGround.new()
+	var track := BareTrack.new()
 
 
 var vehicles: Array[Vehicle] = []

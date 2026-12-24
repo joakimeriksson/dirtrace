@@ -15,7 +15,7 @@ import os
 
 import bmesh
 import bpy
-from mathutils import Euler, Matrix, Vector
+from mathutils import Euler, Matrix, Vector, noise
 
 ROLES = {
     "paint": ((0.55, 0.32, 0.12, 1), 0.3, 0.55),
@@ -225,14 +225,93 @@ def exhaust(name, mouth, direction, radius):
     return e
 
 
+KIT = {"jersey", "jersey2", "pants", "kit_black", "glove", "boot", "boot2", "helmet", "helmet2", "strap", "goggle", "skin", "cloth", "leather"}
+
+
+def _finer(me, longest):
+    """Split long edges so there is metal in the middle of a panel to bend."""
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    for _ in range(3):
+        edges = [e for e in bm.edges if e.calc_length() > longest]
+        if not edges:
+            break
+        bmesh.ops.subdivide_edges(bm, edges=edges, cuts=1, use_grid_fill=True)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    bm.to_mesh(me)
+    bm.free()
+
+
+def add_dents(longest=0.24):
+    """Gives the body and its parts five shape keys, dent_front, _rear, _left, _right and _roof: how
+    the vehicle looks crushed from that side. They are one bend of the space the vehicle stands in,
+    so panels that touch stay together. The game mixes them by where the knocks land."""
+    objs = [o for o in bpy.data.objects if o.type == "MESH" and (o.name == "body" or o.name.startswith("part_"))]
+    bpy.context.view_layer.update()
+    pts = [o.matrix_world @ Vector(c) for o in objs if "aerial" not in o.name for c in o.bound_box]
+    lo = Vector([min(p[i] for p in pts) for i in range(3)])
+    hi = Vector([max(p[i] for p in pts) for i in range(3)])
+    size, mid = hi - lo, (hi + lo) / 2
+
+    def crushed(p, side):
+        slow = noise.noise(p * 1.3 + Vector((3.1, 0, 7.7)))              # -1..1, broad
+        fold = noise.noise_vector(p * 3.4) + noise.noise_vector(p * 8.0) * 0.4
+        up = max(0.0, min(1.0, (p.z - lo.z) / size.z))
+        d = Vector((0, 0, 0))
+        if side in ("front", "rear"):
+            f = 1.0 if side == "front" else -1.0
+            deep = size.y * 0.34
+            s = max(0.0, 1.0 - (hi.y - p.y if f > 0 else p.y - lo.y) / deep)
+            d.y = -f * deep * 0.46 * s ** 1.3 * (0.85 + 0.45 * slow)
+            d.z = size.z * 0.34 * s * (1.0 - s) * up * (1.2 + slow) - 0.07 * s * s    # the bonnet tents up, the nose drops
+            d.x = 0.10 * s * slow
+        elif side in ("left", "right"):
+            f = 1.0 if side == "right" else -1.0
+            deep = size.x * 0.42
+            s = max(0.0, 1.0 - (hi.x - p.x if f > 0 else p.x - lo.x) / deep)
+            along = math.exp(-((p.y - mid.y) / (size.y * 0.36)) ** 2)
+            d.x = -f * deep * 0.44 * s ** 1.2 * along * (0.9 + 0.5 * slow)
+            d.z = 0.06 * s * slow * along
+            s *= along
+        else:
+            s = max(0.0, (up - 0.42) / 0.58)
+            d.z = -size.z * 0.24 * s * (0.95 + 0.6 * slow)
+            d.x = size.x * 0.07 * s
+        return d + fold * 0.075 * min(s * 1.6, 1.0)
+
+    for o in objs:
+        for m in list(o.modifiers):
+            bpy.context.view_layer.objects.active = o
+            bpy.ops.object.modifier_apply(modifier=m.name)
+        me = o.data
+        _finer(me, longest)
+        soft = set()        # the driver doesn't fold like sheet metal
+        for f in me.polygons:
+            if me.materials[f.material_index].name.split(".")[0] in KIT:
+                soft.update(f.vertices)
+        o.shape_key_add(name="Basis", from_mix=False)
+        m, inv = o.matrix_world, o.matrix_world.inverted().to_3x3()
+        world = [m @ v.co for v in me.vertices]
+        for side in ("front", "rear", "left", "right", "roof"):
+            key = o.shape_key_add(name="dent_" + side, from_mix=False)
+            for i, p in enumerate(world):
+                if i not in soft:
+                    key.data[i].co = me.vertices[i].co + inv @ crushed(p, side)
+            key.value = 0.0
+
+
 def export(path):
+    add_dents()
     bpy.ops.object.select_all(action="DESELECT")
     bpy.ops.export_scene.gltf(
         filepath=path,
         export_format="GLB",
-        export_apply=True,
+        export_apply=False,      # shape keys don't survive it; add_dents applied what mattered
+        export_morph=True,
+        export_morph_normal=True,
         export_yup=True,
         export_extras=False,
+        export_animations=False,
         export_materials="EXPORT",
     )
     print("exported", path)
