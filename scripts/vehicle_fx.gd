@@ -16,6 +16,7 @@ var _sunshine := 1.0
 ## The track's own cast on the dust, and how damp its roads are (damp ground hardly dusts).
 var dust_tint := Color.WHITE
 var damp := 0.0
+var terrain: Terrain   ## set by the race where things grow: turf throws clods and grass, not dust
 var _power := 0.0   ## how far the boost flame is lit, 0..1
 var _smoke: GPUParticles3D
 @onready var vehicle: Vehicle = get_parent()
@@ -241,17 +242,21 @@ func _process(delta: float) -> void:
 			mud.global_basis = v.global_basis
 		var intensity := clampf(speed / 30.0 + float(w.slip) * 0.8, 0.0, 1.0)
 		dust.emitting = on and (not wet or surf == Vehicle.Surface.WATER)
-		dust.amount_ratio = clampf(intensity * DUST_AMOUNT.get(surf, 1.0) * (1.0 - 0.75 * damp), 0.0, 1.0)
+		var turf := 0.0
+		if terrain and on and not wet:
+			var g := terrain.growth_at(w.point.x, w.point.z)
+			turf = clampf((g.r + g.g + g.b) * 1.6, 0.0, 1.0)
+		dust.amount_ratio = clampf(intensity * DUST_AMOUNT.get(surf, 1.0) * (1.0 - 0.75 * damp) * (1.0 - 0.8 * turf), 0.0, 1.0)
 		if dust.emitting:
 			var c: Color = DUST_COLORS.get(surf, Color(0.85, 0.85, 0.82))
 			if surf == Vehicle.Surface.WATER:
-				c = Color(0.85, 0.82, 0.75)
+				c = Color(0.85, 0.82, 0.75) if terrain == null else Color(0.88, 0.92, 0.95)
 			c *= dust_tint
 			(dust.process_material as ParticleProcessMaterial).color = Color(c.r * shade, c.g * shade, c.b * shade * lerpf(1.15, 1.0, _sunshine))
 		# Dry ground throws some grit and small stones too, most of it when the tyre slips.
 		var stony := surf == Vehicle.Surface.DIRT or surf == Vehicle.Surface.GRAVEL or surf == Vehicle.Surface.SAND
 		mud.emitting = on and (clumps or stony) and speed > 4.0
-		mud.amount_ratio = intensity if clumps else intensity * clampf(0.4 + 0.6 * float(w.slip) + 0.5 * damp, 0.0, 1.0)
+		mud.amount_ratio = intensity if clumps else intensity * clampf(0.4 + 0.6 * float(w.slip) + 0.5 * maxf(damp, turf), 0.0, 1.0)
 		if mud.emitting:
 			var clump := Color(0.55, 0.45, 0.35)
 			if surf == Vehicle.Surface.MUD:
@@ -260,6 +265,11 @@ func _process(delta: float) -> void:
 				clump = Color(0.92, 0.95, 1.0)
 			elif stony:
 				clump = Color(0.66, 0.55, 0.47).lerp(Color(0.42, 0.37, 0.31), damp)
+				if turf > 0.0:
+					# Dark soil one moment, torn grass the next.
+					clump = clump.lerp(Color(0.40, 0.46, 0.18) if fposmod(Time.get_ticks_msec() * 0.011, 1.0) < 0.55 else Color(0.30, 0.23, 0.16), turf)
+			elif surf == Vehicle.Surface.WATER and terrain:
+				clump = Color(0.82, 0.88, 0.92)
 			var dim := lerpf(0.72, 1.0, _sunshine)
 			clump = Color(clump.r * dim, clump.g * dim, clump.b * dim)
 			(mud.process_material as ParticleProcessMaterial).color = clump

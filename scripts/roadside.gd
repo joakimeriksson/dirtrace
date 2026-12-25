@@ -64,6 +64,11 @@ func _scatter(snowy: bool, lush: float) -> void:
 					elif pick > 0.62:
 						kind = "stone"
 						size *= rng.randf_range(0.5, 1.6)
+					if race.terrain.growth_image and kind != "stone":
+						# Meadow grows the grass here; only heath has scrub, and snow has nothing.
+						if race.terrain.growth_at(p.x, p.z).b < 0.25 or p.y > race.terrain.snowline - 20.0:
+							continue
+						kind = "scrub"
 					var b := Basis(Vector3.UP, turn).scaled(Vector3.ONE * size)
 					if kind == "stone":
 						b = Basis(Quaternion(Vector3.UP, n)) * b

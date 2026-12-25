@@ -18,6 +18,7 @@ var far_size := 1024
 var far_res := 8.0
 var heights := PackedFloat32Array()
 var splat_image: Image
+var growth_image: Image     ## r grass, g forest floor, b heather; null where nothing much grows
 var water: Array = []       ## [{center: Vector3, radius: float}]
 ## A snow track ("snow": true in its env): snow textures, and the road is packed snow, the
 ## ground off it powder, and the mud channel of the splat map is ice.
@@ -40,12 +41,14 @@ func load_track(dir: String, info: Dictionary) -> void:
 	if splat_image.is_compressed():
 		splat_image.decompress()
 	for w in info.get("water", []):
-		water.append({"center": Vector3(w.center[0], w.center[1], w.center[2]), "radius": float(w.radius)})
+		water.append({"center": Vector3(w.center[0], w.center[1], w.center[2]), "radius": float(w.radius), "stream": bool(w.get("stream", false))})
+	if ResourceLoader.exists(dir.path_join("growth.png")):
+		growth_image = (load(dir.path_join("growth.png")) as Texture2D).get_image()
 	snowline = float(info.get("env", {}).get("snowline", INF))
 	for d in info.get("bridges", []):
 		decks.append({"a": Vector3(d.a[0], d.a[1], d.a[2]), "b": Vector3(d.b[0], d.b[1], d.b[2]), "width": float(d.width), "natural": bool(d.get("natural", false))})
 	_build_collision()
-	_build_mesh(far, splat_tex, info)
+	_build_mesh(far, splat_tex, info.merged({"dir": dir}))
 
 
 func _build_collision() -> void:
@@ -95,6 +98,12 @@ func _build_mesh(far: PackedFloat32Array, splat_tex: Texture2D, info: Dictionary
 	for key in ["wetness", "bands", "snowline", "wild"]:
 		if look.has(key):
 			_material.set_shader_parameter(key, float(look[key]))
+	if growth_image:
+		_material.set_shader_parameter("green", true)
+		_material.set_shader_parameter("growth", load(info.dir.path_join("growth.png")))
+		for pair in [["turf", "aerial_grass_rock"], ["forest", "forrest_ground_01"], ["lichen", "mossy_rock"]]:
+			_material.set_shader_parameter(pair[0] + "_albedo", load("res://assets/textures/%s/diff.jpg" % pair[1]))
+			_material.set_shader_parameter(pair[0] + "_normal", load("res://assets/textures/%s/nor_gl.jpg" % pair[1]))
 	var full := _level_mesh(false)
 	var ring := _level_mesh(true)
 	for level in LEVELS:
@@ -219,6 +228,18 @@ func splat_at(x: float, z: float) -> Color:
 	return splat_image.get_pixel(px, pz)
 
 
+## What grows at a world position: r grass, g forest floor, b heather.
+func growth_at(x: float, z: float) -> Color:
+	if growth_image == null:
+		return Color(0, 0, 0)
+	return growth_image.get_pixel(clampi(int(x + fine_size * 0.5), 0, fine_size - 1), clampi(int(z + fine_size * 0.5), 0, fine_size - 1))
+
+
+## The height map as a texture, for things that stand on the ground in a shader (Meadow).
+func height_texture() -> Texture2D:
+	return _material.get_shader_parameter("height_fine")
+
+
 ## The height of the bridge deck at `p`, or -INF where there's no bridge (or `p` is well below it).
 func deck_at(p: Vector3) -> float:
 	for d in decks:
@@ -259,7 +280,7 @@ func surface_at(p: Vector3) -> int:
 		return Vehicle.Surface.POWDER
 	if s.g > 0.45:
 		return Vehicle.Surface.MUD
-	if s.r > 0.5:
+	if s.r > (0.28 if growth_image else 0.5):   # the turf over a trail is as firm as the trail
 		return Vehicle.Surface.ROCK if s.a > 0.5 else Vehicle.Surface.DIRT
 	if normal_at(p.x, p.z).y < 0.8:
 		return Vehicle.Surface.ROCK

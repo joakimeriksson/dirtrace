@@ -2,21 +2,22 @@
   "id": "skyfire", "name": "Skyfire Summit", "order": 5, "seed": 77, "laps": 2,
   "blurb": "No road, just a mountain. Up through the clouds and over the top: natural rock arches, a knife-edge summit ridge, a chasm to clear, and the burning ibex waiting at the bottom.",
   "_comment": "Control points are [x, z, y, width] in metres; the loop closes from the last back to the first, and the race runs in the order of the points. See tools/track/bake_track.py for the feature types.",
-  "terrain": {"style": "massif", "floor": 6, "conform": 0.96, "conform_near": 14, "conform_far": 290, "detail": 0.9, "wild": 1.0, "crags": 62, "spires": 26, "ring_start": 760, "ring_end": 1500, "ring_height": 25, "ring_relief": 520, "ring_sharpness": 1.7, "props": 0.8, "deadtrees": 0.3},
+  "terrain": {"style": "massif", "floor": 6, "conform": 0.96, "conform_near": 14, "conform_far": 290, "detail": 0.9, "wild": 1.0, "crags": 62, "spires": 26, "ring_start": 760, "ring_end": 1500, "ring_height": 25, "ring_relief": 430, "ring_sharpness": 1.15, "props": 0.8, "deadtrees": 0.3, "tree_clearance": 4.5,
+    "growth": {"meadow_top": 205, "heath_top": 268, "treeline": 222, "trees": 1.0}},
   "env": {
-    "sun_elevation": 13, "sun_azimuth": -48, "sun_color": [1.0, 0.68, 0.42], "sun_energy": 2.7, "ambient": 1.2,
-    "zenith": [0.1, 0.22, 0.46], "horizon": [1.0, 0.70, 0.44], "haze": [0.98, 0.58, 0.36],
-    "fog_color": [0.74, 0.58, 0.58], "fog_density": 0.00032, "exposure": 1.1, "fill": 0.42, "fill_color": [0.55, 0.62, 0.95], "bounce_color": [0.6, 0.54, 0.62],
-    "cumulus": 0.55, "cloud_shade": [0.6, 0.48, 0.58],
-    "strata_tint": [0.62, 0.6, 0.62], "tint_strength": 0.3, "band_pale": [0.66, 0.61, 0.57], "band_deep": [0.27, 0.25, 0.28], "bands": 0.4, "wild": 1.0,
-    "road_tint": [0.80, 0.86, 0.92], "ground_tint": [0.78, 0.84, 0.92], "far_color": [0.36, 0.33, 0.35], "tone_shadow": [0.275, 0.29, 0.35],
-    "snowline": 245, "cloud_sea": 86, "rock_tint": [0.60, 0.63, 0.74], "cloud_lit": [0.98, 0.76, 0.6], "fall": 30, "dust_devils": 0
+    "sun_elevation": 21, "sun_azimuth": -48, "sun_color": [1.0, 0.86, 0.68], "sun_energy": 2.6, "ambient": 1.15,
+    "zenith": [0.13, 0.33, 0.60], "horizon": [0.90, 0.84, 0.74], "haze": [0.76, 0.78, 0.80],
+    "fog_color": [0.66, 0.68, 0.74], "fog_density": 0.00036, "exposure": 1.08, "fill": 0.34, "fill_color": [0.60, 0.70, 0.90], "bounce_color": [0.58, 0.58, 0.54],
+    "cumulus": 0.6, "cloud_shade": [0.58, 0.56, 0.66],
+    "strata_tint": [0.62, 0.62, 0.62], "tint_strength": 0.15, "band_pale": [0.62, 0.61, 0.58], "band_deep": [0.33, 0.32, 0.32], "bands": 0.35, "wild": 1.0,
+    "road_tint": [1.0, 1.0, 1.0], "ground_tint": [0.98, 1.0, 0.98], "far_color": [0.33, 0.35, 0.36], "tone_shadow": [0.28, 0.30, 0.335],
+    "snowline": 262, "cloud_sea": 86, "rock_tint": [0.66, 0.68, 0.72], "cloud_lit": [1.0, 0.86, 0.72], "fall": 30, "dust_devils": 0, "dust_tint": [0.84, 0.90, 0.96]
   },
   "main": [
-    [380, 330, 120, 30], [462, 180, 121, 28], [502, 20, 131, 25], [480, -150, 147, 22], [400, -300, 165, 21], [270, -400, 184, 20], [110, -432, 203, 20],
+    [380, 330, 120, 30], [462, 180, 121, 28], [502, 20, 131, 27], [480, -150, 147, 25], [400, -300, 165, 21], [270, -400, 184, 20], [110, -432, 203, 20],
     [-60, -404, 222, 19], [-210, -450, 240, 19], [-370, -400, 257, 20], [-460, -270, 273, 21], [-435, -140, 288, 22], [-320, -78, 304, 20], [-180, -130, 320, 19],
-    [-40, -170, 336, 20], [90, -110, 347, 22], [132, 10, 343, 24], [80, 130, 324, 26], [-30, 220, 298, 26], [-170, 250, 272, 27],
-    [-310, 222, 249, 26], [-432, 290, 228, 23], [-440, 420, 209, 23], [-330, 510, 190, 23], [-170, 505, 171, 24], [0, 470, 151, 24], [170, 492, 132, 26], [300, 452, 121, 29]
+    [-40, -170, 336, 20], [90, -110, 347, 22], [132, 10, 343, 24], [80, 130, 324, 28], [-30, 220, 298, 30], [-170, 250, 272, 31],
+    [-310, 222, 249, 30], [-432, 290, 228, 27], [-440, 420, 209, 23], [-330, 510, 190, 23], [-170, 505, 171, 24], [0, 470, 151, 24], [170, 492, 132, 26], [300, 452, 121, 29]
   ],
   "branches": [
     {"name": "The Plunge", "kind": "ledge", "from": 19.35, "to": 23.75, "surface": "rock", "sides": [-30, -30], "points": [[-325, 296, 247, 15], [-356, 385, 222, 15], [-305, 462, 199, 15]]},
@@ -29,7 +30,12 @@
     {"type": "sides", "from": 18.2, "to": 20.6, "left": -50, "right": 26},
     {"type": "sides", "from": 20.8, "to": 23.1, "left": 0, "right": -75},
     {"type": "sides", "from": 23.3, "to": 26.3, "left": 24, "right": -65},
-    {"type": "crest", "at": 2.6, "length": 46, "height": 1.6},
+    {"type": "ford", "at": 1.75, "width": 7, "depth": 0.34},
+    {"type": "woods", "from": 2.9, "to": 4.9},
+    {"type": "woods", "from": 22.7, "to": 24.0},
+    {"type": "woods", "from": 25.0, "to": 26.0},
+    {"type": "ford", "at": 26.55, "width": 8, "depth": 0.36},
+    {"type": "crest", "at": 2.6, "length": 56, "height": 1.0},
     {"type": "bridge", "at": 5.5, "length": 52, "depth": 70, "width": 16, "natural": true},
     {"type": "table", "at": 8.0, "height": 1.8, "up": 20, "top": 12, "down": 28},
     {"type": "rock", "from": 11.2, "to": 14.0},

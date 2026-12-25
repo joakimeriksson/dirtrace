@@ -213,7 +213,7 @@ func _arch(d: Dictionary) -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Arch"
 	mi.mesh = st.commit()
-	mi.material_override = get_parent()._pbr("rock_boulder_cracked", 7.0, WorldEnv._color(race.track.env, "rock_tint", Color.WHITE))
+	mi.material_override = Scenery.lichen_rock(terrain.snowline, 0.1) if terrain.growth_image else get_parent()._pbr("rock_boulder_cracked", 7.0, WorldEnv._color(race.track.env, "rock_tint", Color.WHITE))
 	add_child(mi)
 	var body := StaticBody3D.new()
 	body.collision_layer = 1

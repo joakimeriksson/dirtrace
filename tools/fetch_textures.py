@@ -28,6 +28,10 @@ TEXTURES = {
     "snow_01": "2k",              # a snowy trail with footprints, in hollows
     "rock_face": "2k",            # grey alpine cliffs
     "rocks_ground_04": "2k",      # the rocky line
+    # Mountain meadows and woods
+    "aerial_grass_rock": "2k",    # thin alpine turf over stones
+    "forrest_ground_01": "2k",    # needles, moss and twigs under the spruces
+    "mossy_rock": "2k",           # boulders below the snow
     # Vehicles and props
     "rusty_metal_02": "1k",
     "rusty_painted_metal": "1k",

@@ -107,6 +107,8 @@ func _build_water() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/muddy_water.gdshader")
 	for w in terrain.water:
+		if w.stream:
+			continue   # Streams draws its own water
 		var mi := MeshInstance3D.new()
 		var plane := PlaneMesh.new()
 		plane.size = Vector2.ONE * w.radius * 2.0
@@ -174,6 +176,8 @@ func _spawn_vehicles() -> void:
 		var fx := VehicleFx.new()
 		fx.name = "Fx"
 		fx.damp = float(track.env.get("wetness", 0.0))
+		if terrain.growth_image:
+			fx.terrain = terrain
 		if track.env.has("dust_tint"):
 			var tint: Array = track.env.dust_tint
 			fx.dust_tint = Color(tint[0], tint[1], tint[2])

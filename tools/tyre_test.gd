@@ -5,6 +5,7 @@ extends Node3D
 
 class FlatGround:
 	var snowy := false
+	var growth_image: Image = null
 
 	func height_at(_x: float, _z: float) -> float:
 		return 0.0

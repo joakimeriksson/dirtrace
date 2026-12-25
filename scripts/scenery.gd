@@ -9,7 +9,7 @@ const TEX := "res://assets/textures/"
 
 var race   ## the Race, or anything with `track` and `terrain`
 var festival: Festival   ## the crowd, stage and camp at the start line
-var _rock_mat: StandardMaterial3D
+var _rock_mat: Material
 var _rust_mat: StandardMaterial3D
 var _iron_mat: StandardMaterial3D
 var _rubber_mat: StandardMaterial3D
@@ -22,7 +22,21 @@ func build(p_race) -> void:
 	var props: Dictionary = race.track.props
 	_boulders(props.get("boulder", []))
 	_trees(props.get("deadtree", []))
-	_pines(props.get("pine", []))
+	if race.terrain.growth_image:
+		var woods := Woods.new()
+		add_child(woods)
+		woods.build(race)
+		var meadow := Meadow.new()
+		add_child(meadow)
+		meadow.build(race)
+		var streams := Streams.new()
+		add_child(streams)
+		streams.build(race)
+		var life := Wildlife.new()
+		add_child(life)
+		life.build(race)
+	else:
+		_pines(props.get("pine", []))
 	_tyres(props.get("tyres", []))
 	_banners(props.get("banner", []))
 	_scrapwalls(props.get("scrapwall", []))
@@ -63,6 +77,8 @@ func _pbr(name: String, scale: float, tint := Color.WHITE) -> StandardMaterial3D
 func _materials() -> void:
 	if race.terrain.snowy:
 		_rock_mat = null
+	elif race.terrain.growth_image:
+		_rock_mat = lichen_rock(race.terrain.snowline)
 	else:
 		_rock_mat = _pbr("rock_boulder_cracked", 6.0, WorldEnv._color(race.track.env, "rock_tint", Color(1.0, 0.92, 0.85)))
 	_rust_mat = _pbr("rusty_metal_02", 2.5)
@@ -75,6 +91,12 @@ func _materials() -> void:
 	_wood_mat = StandardMaterial3D.new()
 	_wood_mat.albedo_color = Color(0.33, 0.26, 0.2)
 	_wood_mat.roughness = 1.0
+
+
+static func lichen_rock(snowline: float, moss := 0.5) -> ShaderMaterial:
+	return FxLib.shader("res://shaders/lichen_rock.gdshader", {
+		"rock_albedo": load(TEX + "mossy_rock/diff.jpg"), "rock_normal": load(TEX + "mossy_rock/nor_gl.jpg"),
+		"moss_albedo": load(TEX + "forrest_ground_01/diff.jpg"), "scale": 4.0, "moss": moss, "snowline": snowline})
 
 
 ## A lumpy rock: a sphere pushed in and out by noise, flattened a little, sitting on its base.

@@ -11,6 +11,9 @@ snow_03: "Snow 03" by Rob Tuytel, Poly Haven, CC0
 snow_01: "Snow 01" by Rob Tuytel, Poly Haven, CC0
 rock_face: "Rock Face" by Greg Zaal, Dario Barresi, Poly Haven, CC0
 rocks_ground_04: "Rocks Ground 04" by Rob Tuytel, Poly Haven, CC0
+aerial_grass_rock: "Aerial Grass Rock" by Rob Tuytel, Poly Haven, CC0
+forrest_ground_01: "Forest Ground 01" by Rob Tuytel, Poly Haven, CC0
+mossy_rock: "Mossy Rock" by Rob Tuytel, Poly Haven, CC0
 rusty_metal_02: "Rusty Metal 02" by Rob Tuytel, Poly Haven, CC0
 rusty_painted_metal: "Rusty Painted Metal" by Amal Kumar, Poly Haven, CC0
 rust_coarse_01: "Rust Coarse 01" by Dimitrios Savva, Rico Cilliers, Poly Haven, CC0

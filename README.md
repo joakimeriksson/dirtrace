@@ -108,6 +108,18 @@ and back down. What makes it a mountain is in its JSON and works for any track:
 - env `"snowline"` (snow above this height), `"cloud_sea"` (height of the clouds in the valleys)
   and `"fall"` (this far below the road counts as a wreck; you go back to where you left it).
 - festival `"effigy": true`: the burning timber ibex.
+- terrain `"growth": {"meadow_top", "heath_top", "treeline", "trees"}`: things grow. The baker
+  works out from height, slope and wear where there is grass, forest floor and heather
+  (`growth.png`), where the trees, logs and stumps stand, and narrows the trail to wheel tracks
+  through the turf. `scripts/meadow.gd` grows the grass around the camera in three rings
+  (`shaders/meadow_grass.gdshader` stands every blade on the height map), and vehicles press it
+  down. `scripts/woods.gd` has the trees. Turf throws soil and grass instead of dust.
+- a `woods` feature brings the forest in close on both sides; a `ford` puts a stream across the
+  trail, which the baker traces up to a spring and down the way water would run
+  (`scripts/streams.gd`: the water, the mist over the falls and their sound).
+- `scripts/wildlife.gd`: herds of ibex that bolt when a vehicle comes near, and eagles. The ibex
+  is built by `tools/blender/build_ibex.py -- models/wildlife/ibex.glb`; its legs move in
+  `shaders/ibex.gdshader`.
 
 ## Rebuilding generated content
 

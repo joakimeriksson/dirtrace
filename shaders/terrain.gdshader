@@ -36,6 +36,17 @@ uniform float bands = 0.65;
 uniform float wild = 0.0;         // 1: a trail worn into a hillside, not a road
 uniform float snowline = 100000.0;   // snow lies above this height, on all but the steep faces
 
+// A mountain where things grow: turf, forest floor and heather from the growth map, lichen on
+// the rock, and brown earth instead of red where the trail is worn through.
+uniform bool green = false;
+uniform sampler2D growth : filter_linear, repeat_disable;
+uniform sampler2D turf_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D turf_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D forest_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D forest_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D lichen_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D lichen_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+
 varying vec3 world_pos;
 varying float fine_weight;
 
@@ -174,6 +185,17 @@ void fragment() {
 	vec2 cliff_band = snowy ? vec2(0.3, 0.5) : vec2(0.22, 0.42);
 	float cliff = smoothstep(cliff_band.x, cliff_band.y, slope + (m - 0.5) * 0.12) * (1.0 - road);
 
+	vec3 grows = vec3(0.0);
+	if (green) {
+		// Past the growth map the same rules, roughly: meadow and dark woods low down, heather above.
+		float low = 1.0 - smoothstep(165.0, 235.0, world_pos.y + (m - 0.5) * 70.0);
+		float mid = 1.0 - smoothstep(235.0, 285.0, world_pos.y + (m - 0.5) * 70.0);
+		float woods = smoothstep(0.42, 0.56, vnoise(p / 170.0) * 0.6 + vnoise(p / 41.0) * 0.4);
+		vec3 afar = vec3(low * (1.0 - woods), low * woods, mid * (1.0 - low)) * (1.0 - smoothstep(0.3, 0.55, slope));
+		grows = mix(afar, texture(growth, suv).rgb, fine_weight);
+		cliff *= 1.0 - 0.85 * smoothstep(0.15, 0.6, grows.r + grows.g + grows.b * 0.7);
+	}
+
 	// Ground: sandy gravel, drifting to fine wind-blown sand in hollows and on flats.
 	vec4 ground = sample_alb(p, 6.0, 1.0, m);
 	vec3 ground_n = sample_nrm(p, 6.0, 1.0, m);
@@ -185,6 +207,40 @@ void fragment() {
 		vec3 sand_n = sample_nrm(p, 9.0, 5.0, m);
 		col = mix(ground, sand, sandy * 0.7);
 		tn = normalize(mix(ground_n, sand_n, sandy * 0.7));
+	}
+
+	if (green) {
+		// Stony grey-brown earth, and what has grown over it.
+		float lum = dot(col.rgb, vec3(0.3, 0.5, 0.2));
+		col.rgb = mix(col.rgb, lum * vec3(1.06, 1.0, 0.9), 0.75);
+		ground = col;
+		float gsum = grows.r + grows.g + grows.b;
+		if (gsum > 0.02) {
+			vec2 q = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p;
+			vec4 turf = mix(texture(turf_albedo, p / 9.0), texture(turf_albedo, q / 15.0 + 0.3), smoothstep(0.35, 0.65, m));
+			vec3 turf_n = texture(turf_normal, p / 9.0).xyz * 2.0 - 1.0;
+			turf_n.z = sqrt(max(1.0 - dot(turf_n.xy, turf_n.xy), 0.0));
+			// Fresh green in some hollows, straw in others.
+			float dry = vnoise(p / 19.0 + 4.0) * 0.6 + vnoise(p / 63.0) * 0.4;
+			vec3 lawn = dot(turf.rgb, vec3(0.35, 0.5, 0.15)) * mix(vec3(0.50, 0.86, 0.17), vec3(0.98, 0.98, 0.36), smoothstep(0.35, 0.8, dry)) * 0.85;
+			float cover = smoothstep(0.08, 0.42, grows.r + (turf.g - 0.35) * 0.35);
+			col.rgb = mix(col.rgb, lawn, cover);
+			tn = normalize(mix(tn, turf_n, cover));
+			float moor = smoothstep(0.12, 0.5, grows.b + (turf.r - 0.4) * 0.4);
+			vec3 heather = dot(turf.rgb, vec3(0.35, 0.5, 0.15)) * mix(vec3(0.66, 0.62, 0.30), vec3(0.72, 0.42, 0.50), smoothstep(0.45, 0.7, vnoise(p / 6.0) * 0.5 + vnoise(p / 1.7) * 0.5));
+			col.rgb = mix(col.rgb, heather, moor);
+			if (grows.g > 0.02) {
+				vec4 duff = mix(texture(forest_albedo, p / 5.0), texture(forest_albedo, q / 8.3), smoothstep(0.35, 0.65, m));
+				vec3 duff_n = texture(forest_normal, p / 5.0).xyz * 2.0 - 1.0;
+				duff_n.z = sqrt(max(1.0 - dot(duff_n.xy, duff_n.xy), 0.0));
+				float under = smoothstep(0.1, 0.5, grows.g + (duff.r - 0.4) * 0.4);
+				// Seen from across the valley the woods are their crowns, not their floor.
+				vec3 crowns = vec3(0.03, 0.055, 0.03) * (0.7 + 0.9 * vnoise(p / 7.0));
+				col.rgb = mix(col.rgb, mix(duff.rgb * vec3(0.40, 0.42, 0.30), crowns, smoothstep(500.0, 1100.0, dist)), under);
+				tn = normalize(mix(tn, duff_n, under));
+			}
+			col.a = mix(col.a, 0.95, clamp(gsum, 0.0, 1.0));
+		}
 	}
 
 	// Road: red dusty dirt with tyre tracks; ruts darker and smoother where the wheels run.
@@ -224,6 +280,9 @@ void fragment() {
 			r.rgb *= mix(1.0 - 0.3 * wetness, 0.34, pool);
 			r.a = mix(r.a * (1.0 - 0.45 * wetness), 0.0, pool);
 			rn = normalize(mix(rn, vec3(0.0, 0.0, 1.0), pool * 0.96));
+		}
+		if (green) {
+			r.rgb = dot(r.rgb, vec3(0.45, 0.4, 0.15)) * mix(vec3(1.02, 0.80, 0.58), vec3(1.0, 0.88, 0.72), vnoise(p / 14.0));
 		}
 		r.a = mix(r.a, r.a * 0.75, rut);
 		if (rocky > 0.01) {
@@ -292,6 +351,16 @@ void fragment() {
 			float near_bands = snowline < 90000.0 ? 1.0 - 0.75 * smoothstep(300.0, 1100.0, dist) : 1.0;
 			c.rgb = mix(c.rgb, mix(mix(band_deep, band_pale, 0.45) * (0.35 + lum * 2.1), dyed, near_bands), bands);
 		}
+		if (green) {
+			// Grey stone under lichen, thick on old faces low down, and turf on every ledge.
+			vec4 lc = texture(lichen_albedo, world_pos.zy / 9.0) * bw.x + texture(lichen_albedo, world_pos.xz / 9.0) * bw.y + texture(lichen_albedo, world_pos.xy / 9.0) * bw.z;
+			float old = (1.0 - smoothstep(210.0, 300.0, world_pos.y + (m - 0.5) * 60.0)) * smoothstep(0.32, 0.6, vnoise(world_pos.xz / 13.0 + world_pos.y / 11.0) * 0.6 + vnoise(world_pos.xz / 3.7 + world_pos.y / 3.0) * 0.4);
+			float cl = dot(c.rgb, vec3(0.3, 0.5, 0.2));
+			c.rgb = mix(c.rgb, cl * vec3(1.02, 1.0, 0.97), 0.6);
+			c.rgb = mix(c.rgb, lc.rgb * 0.8, old * 0.85);
+			float ledge = smoothstep(0.66, 0.84, cn.y + (vnoise(world_pos.xz / 2.1 + world_pos.y * 0.3) - 0.5) * 0.35) * (1.0 - smoothstep(195.0, 255.0, world_pos.y));
+			c.rgb = mix(c.rgb, dot(texture(turf_albedo, p / 5.0).rgb, vec3(0.35, 0.5, 0.15)) * vec3(0.55, 0.78, 0.2), ledge);
+		}
 		if (snowy) {
 			// Cold grey granite, with snow caught on every ledge and bump that faces up.
 			c.rgb = mix(vec3(dot(c.rgb, vec3(0.3, 0.45, 0.25))), c.rgb, 0.3) * vec3(0.82, 0.86, 0.94);
@@ -324,9 +393,13 @@ void fragment() {
 	col.rgb *= mix(ground_tint, road_tint, road);
 	// Far away, ease off the high-frequency detail (it aliases) toward the macro colour.
 	float far_fade = smoothstep(400.0, 1600.0, dist);
-	col.rgb = mix(col.rgb, far_color * (0.8 + 0.4 * m), far_fade * 0.6);
+	col.rgb = mix(col.rgb, far_color * (0.8 + 0.4 * m), far_fade * 0.6 * (1.0 - 0.7 * clamp(grows.r + grows.g + grows.b, 0.0, 1.0)));
+	if (green) {
+		// Rock far off is one cool mass.
+		col.rgb = mix(col.rgb, dot(col.rgb, vec3(0.3, 0.5, 0.2)) * vec3(0.54, 0.62, 0.74), smoothstep(350.0, 1300.0, dist) * cliff * 0.9);
+	}
 	col.rgb = mix(col.rgb, before, snow);
-	wn = normalize(mix(wn, n, far_fade));
+	wn = normalize(mix(wn, n, green ? smoothstep(250.0, 900.0, dist) : far_fade));
 
 	ALBEDO = col.rgb;
 	ROUGHNESS = clamp(col.a * 0.9 + 0.1, 0.0, 1.0);
