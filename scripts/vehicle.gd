@@ -159,6 +159,7 @@ func _ready() -> void:
 	if def.has("inertia_box"):
 		var ib: Vector3 = def.inertia_box
 		inertia = Vector3(ib.y * ib.y + ib.z * ib.z, ib.x * ib.x + ib.z * ib.z, ib.x * ib.x + ib.y * ib.y) * mass / 12.0
+	_bike = BikeRig.attach(self)
 	RiderRig.attach(self)
 	_loose = LooseParts.new(self)
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
@@ -185,6 +186,11 @@ func _build_visual() -> void:
 		else:
 			center = spec.pos + side - Vector3.UP * (def.rest - _static_comp)
 		wheels.append(_make_wheel(spec, node, center))
+	for i in wheels.size():
+		wheels[i].twin = i
+		for j in wheels.size():
+			if j != i and wheels[j].node and wheels[j].node == wheels[i].node:
+				wheels[i].twin = j   # a bike's wheel stands on two contacts
 	_visual_base = _visual.transform
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
@@ -416,7 +422,13 @@ func _suspension(delta: float, drive: float, brake: float, handbrake: bool) -> v
 		w.length = length
 		var damping: float = def.damper * (1.0 if comp_vel > 0.0 else 1.6)   # stiffer rebound: no pogo
 		var spring: float = def.spring * comp + damping * comp_vel
-		if comp > def.rest * 0.85:
+		if _bike:
+			# Bump stop: a rubber, so it gives back less than it takes. One wheel has one of them,
+			# whichever of its pair of contacts a turn leans on.
+			var both: float = (comp + wheels[w.twin].comp) * 0.5 - _static_comp - def.bump_travel
+			if both > 0.0:
+				spring += def.spring * 8.0 * both * (1.0 if comp_vel > 0.0 else 0.4)
+		elif comp > def.rest * 0.85:
 			spring += def.spring * 8.0 * (comp - def.rest * 0.85)   # bump stop
 		spring = clampf(spring, 0.0, mass * _gravity * 14.0 / n_wheels)
 		var surf := _surface_at(point)
@@ -898,9 +910,8 @@ func _sway(delta: float) -> Transform3D:
 	var a := global_basis.inverse() * ((linear_velocity - _sway_vel) / maxf(delta, 0.0001))
 	_sway_vel = linear_velocity
 	_sway_accel = _sway_accel.lerp(a.limit_length(60.0), clampf(delta * 14.0, 0.0, 1.0))
-	var bike: bool = def.get("bike", false)
 	var tall := clampf(def.box.y / 1.6, 0.6, 1.5)
-	var roll := 0.0 if bike else clampf(_sway_accel.x * 0.0052 * tall, -0.10, 0.10)
+	var roll := clampf(_sway_accel.x * 0.0052 * tall, -0.10, 0.10)
 	var pitch := clampf(-_sway_accel.z * 0.0040, -0.07, 0.06)
 	if not grounded:
 		roll = 0.0
@@ -920,11 +931,15 @@ static func _swing(x: Vector2, target: float, k: float, d: float, delta: float) 
 	return x
 
 
+var _bike: BikeRig
 var _steer_node: Node3D
 var _steer_base := Transform3D.IDENTITY
 
 
 func _update_wheel_visuals(delta: float) -> void:
+	if _bike:
+		_bike.pose(delta)
+		return
 	if _steer_node == null and _visual:
 		_steer_node = _visual.find_child("steer", true, false) as Node3D
 		if _steer_node:
@@ -934,7 +949,7 @@ func _update_wheel_visuals(delta: float) -> void:
 		_steer_node.transform = _steer_base * Transform3D(Basis(Vector3.UP, -_steer * 0.8), Vector3.ZERO)
 	var sway := _sway(delta)
 	var unsway := sway.affine_inverse()
-	_visual.transform = _visual_base * Transform3D(Basis(Vector3.BACK, -_lean), Vector3.ZERO) * sway
+	_visual.transform = _visual_base * sway
 	var inv := _visual_base.affine_inverse()
 	var done := {}
 	for w in wheels:
@@ -942,17 +957,8 @@ func _update_wheel_visuals(delta: float) -> void:
 		if node == null or done.has(node):
 			continue
 		done[node] = true
-		# Paired contacts (bikes) drive one visible wheel: use the pair's average.
-		var center := Vector3.ZERO
-		var spin_speed := 0.0
-		var count := 0
-		for o in wheels:
-			if o.node == node:
-				center += o.mount - Vector3.UP * o.length - Vector3(o.x, 0.0, 0.0)
-				spin_speed += o.spin_speed
-				count += 1
-		center /= count
-		w.spin = fmod(w.spin + spin_speed / count * delta, TAU)
+		var center: Vector3 = w.mount - Vector3.UP * w.length
+		w.spin = fmod(w.spin + w.spin_speed * delta, TAU)
 		var base: Transform3D = w.base
 		var t := Transform3D(base.basis, Vector3.ZERO)
 		t = t.rotated_local(Vector3.RIGHT, -w.spin)

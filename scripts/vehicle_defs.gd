@@ -102,6 +102,7 @@ const BIKE := {
 	"rest": 0.5,
 	"spring": 4500.0,
 	"damper": 560.0,
+	"bump_travel": 0.07,   ## metres past ride height where the bump stops start to bite
 	"top_speed": 49.0,
 	"drive_force": 3400.0,
 	"brake_force": 3000.0,
