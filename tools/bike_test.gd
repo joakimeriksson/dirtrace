@@ -1,9 +1,9 @@
 extends Node3D
 
-## Does the motorcycle keep its parts out of its wheels? Holds the suspension, bars and lean at
+## Does each motorcycle keep its parts out of its wheels? Holds the suspension, bars and lean at
 ## their extremes, and past them, and counts the frame's vertices inside either tyre; then checks
 ## that the wheels stay on the ground and that each joint moved. With DR_SHOTS set (and a window) it
-## saves a picture of each pose instead. Run:
+## saves a picture of each pose instead (DR_ONLY=<id> for which bike). Run:
 ##   godot --headless --path . res://tools/bike_test.tscn
 
 # name, front hub up, rear hub up (metres from ride height), steer, lean
@@ -22,24 +22,34 @@ var _bad := 0
 
 
 func _ready() -> void:
-	v = Vehicle.new()
-	v.def = VehicleDefs.by_id("bike")
-	v.paint = v.def.paint
-	v.freeze = true
-	add_child(v)
-	v.set_physics_process(false)
 	if OS.has_environment("DR_SHOTS"):
+		_mount(VehicleDefs.by_id(OS.get_environment("DR_ONLY") if OS.has_environment("DR_ONLY") else "bike"))
 		WorldEnv.build(self)
 		_cam = Camera3D.new()
 		_cam.fov = 30.0
 		add_child(_cam)
 		_cam.current = true
 		return
-	for p in POSES:
-		hold(p)
-		_check(p)
+	for d in VehicleDefs.ALL:
+		if not d.get("bike", false):
+			continue
+		_mount(d)
+		print(d.id)
+		for p in POSES:
+			hold(p)
+			_check(p)
+		v.free()
 	print("BIKE TEST ", "PASS" if _bad == 0 else "FAIL %d" % _bad)
 	get_tree().quit(0 if _bad == 0 else 1)
+
+
+func _mount(d: Dictionary) -> void:
+	v = Vehicle.new()
+	v.def = d
+	v.paint = d.paint
+	v.freeze = true
+	add_child(v)
+	v.set_physics_process(false)
 
 
 func hold(p: Array) -> void:

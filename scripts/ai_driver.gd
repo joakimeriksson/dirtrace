@@ -97,7 +97,7 @@ func _physics_process(delta: float) -> void:
 		_choice_lap = lap
 		_take.clear()
 		for br in track.branches:
-			var liking: float = LIKES.get(br.kind, {}).get(vehicle.def.id, 0.5)
+			var liking: float = LIKES.get(br.kind, {}).get(VehicleDefs.kind(vehicle.def), 0.5)
 			_take.append(randf() < lerpf(liking, takes_branch, 0.3))
 		if OS.has_environment("DR_ROUTE_LOG"):
 			print("  ROUTE %s (%s) lap %d plans %s" % [vehicle.racer_name, vehicle.def.id, lap + 1, _take])

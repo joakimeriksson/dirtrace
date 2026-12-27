@@ -35,7 +35,10 @@ void fragment() {
 	float weave = sin(t.x + t.z) * sin(t.y - t.z);
 	c *= 1.0 + 0.12 * weave * near;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.5);
+	c *= mix(0.62, 1.0, smoothstep(0.1, 0.75, COLOR.r));
 	ALBEDO = c + c * rim * 0.7;
+	AO = mix(1.0, COLOR.r, 0.8);
+	AO_LIGHT_AFFECT = 0.3;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.12;
 }

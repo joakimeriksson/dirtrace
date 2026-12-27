@@ -264,7 +264,59 @@ const PLUGGER := {
 	"surface_drag": [1.0, 1.0, 0.5, 0.3, 1.0, 0.4, 1.0, 0.35, 1.0],
 }
 
-const ALL := [BUGGY, RALLY, ATV, BIKE, PLUGGER, RIG]
+## The other motorbikes ride on the BONESHAKER's running gear (see tools/blender/build_bike.py):
+## a heavy rally-raid twin, fast and steady but slow to turn and to fly...
+static var BIKE_RAID: Dictionary = BIKE.merged({
+	"id": "bike_raid",
+	"name": "DUNE WOLF",
+	"class": "Rally-Raid Bike",
+	"blurb": "Big desert twin. The fastest bike, and the steadiest. Heavy in the air, slow to change its mind.",
+	"model": "res://models/vehicles/bike_raid.glb",
+	"mass": 290.0,
+	"spring": 5450.0,
+	"damper": 690.0,
+	"top_speed": 51.5,
+	"drive_force": 3700.0,
+	"brake_force": 3500.0,
+	"grip": 1.42,
+	"surface_drag": [1.0, 1.0, 0.92, 1.0, 1.0, 1.0, 1.0, 1.35, 1.0],
+	"steer_time": 0.27,
+	"air_control": 2.0,
+	"crash_dv": 22.0,
+	"lean_max": 0.68,
+	"engine": ["piston", "V-twin", {}, -1.6],
+	"gears": 6,
+	"paint": Color(0.06, 0.2, 0.42),
+}, true)
+
+## ...and an old air-cooled scrambler: slower, but it pulls from nothing and grips like a tractor.
+static var BIKE_SCRAMBLER: Dictionary = BIKE.merged({
+	"id": "bike_scrambler",
+	"name": "RUST SAINT",
+	"class": "Scrambler",
+	"blurb": "Old twin with a tractor's pull. Hangs on in mud and on ice where the others slide. Runs out of breath early.",
+	"model": "res://models/vehicles/bike_scrambler.glb",
+	"mass": 255.0,
+	"spring": 4800.0,
+	"damper": 600.0,
+	"top_speed": 46.5,
+	"drive_force": 3750.0,
+	"grip": 1.55,
+	"surface_grip": [1.0, 1.0, 1.0, 1.1, 1.0, 1.05, 1.05, 1.0, 0.95],
+	"steer_time": 0.2,
+	"air_control": 2.3,
+	"crash_dv": 21.0,
+	"engine": ["piston", "Thumper", {}, -1.4],
+	"gears": 4,
+	"paint": Color(0.1, 0.22, 0.13),
+}, true)
+
+static var ALL: Array = [BUGGY, RALLY, ATV, BIKE, BIKE_RAID, BIKE_SCRAMBLER, PLUGGER, RIG]
+
+
+## The kind of machine, for things every motorbike shares: its class id, or "bike".
+static func kind(d: Dictionary) -> String:
+	return "bike" if d.get("bike", false) else String(d.id)
 
 
 static func by_id(id: String) -> Dictionary:

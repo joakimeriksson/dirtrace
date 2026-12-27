@@ -31,8 +31,13 @@ void fragment() {
 	vec3 c = color * mix(0.82, 1.08, fine);
 	vec3 pale = mix(color, vec3(dot(color, vec3(0.33)) + 0.35), 0.55);
 	c = mix(c, pale, max(scratch * 0.55, scuff * 0.6));
-	c = mix(c, vec3(0.13, 0.095, 0.07), smoothstep(0.55, 0.75, broad) * wear * 0.45);
+	float shut = 1.0 - COLOR.r;
+	float rub = smoothstep(0.5, 0.85, (1.0 - COLOR.g) * 0.75 + (fine - 0.5) * 0.9);
+	c = mix(c, pale, rub * wear * 0.8);
+	c = mix(c, vec3(0.13, 0.095, 0.07), smoothstep(0.5, 0.95, broad * 0.8 + shut * 0.7) * min(wear + 0.2, 1.0) * 0.7);
 	ALBEDO = c;
+	AO = mix(1.0, COLOR.r, 0.85);
+	AO_LIGHT_AFFECT = 0.3;
 	ROUGHNESS = clamp(1.0 - gloss + (fine - 0.5) * 0.35 + scuff * 0.3, 0.2, 1.0);
 	SPECULAR = 0.45;
 }

@@ -212,6 +212,9 @@ func _show_vehicle() -> void:
 		_display.global_position.y = h + d.rest - Vehicle._static_comp_for(d) + d.wheel_radius
 	_name.text = d.name
 	_class.text = d["class"].to_upper()
+	if d.get("bike", false):
+		var bikes := VehicleDefs.ALL.filter(func(o): return o.get("bike", false))
+		_class.text += "   ·   MOTORBIKE %d OF %d" % [bikes.find(d) + 1, bikes.size()]
 	_blurb.text = d.blurb
 	_stats.queue_redraw()
 
@@ -242,7 +245,7 @@ func _process(delta: float) -> void:
 	if _garage:
 		# Turntable: orbit close round the vehicle.
 		var a := _t * 0.35
-		var dist: float = 6.5 + _display.def.box.z * 0.6 if _display else 8.0
+		var dist: float = (6.5 if _display.def.box.z > 2.4 else 3.6) + _display.def.box.z * 0.6 if _display else 8.0
 		var p := center + Vector3(cos(a) * dist, 2.2, sin(a) * dist)
 		camera.global_position = camera.global_position.lerp(p, minf(delta * 3.0, 1.0))
 		camera.look_at(center + Vector3.UP * 0.6, Vector3.UP)

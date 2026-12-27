@@ -987,6 +987,12 @@ func _collect_dirt_meshes(root: Node) -> void:
 		if String(mi.name).begins_with("fx_"):
 			continue
 		(mi as MeshInstance3D).material_overlay = mat
+		# The models are dense: rivals drop to coarser versions sooner, and nobody sees the shadow
+		# of a mirror.
+		if not is_player:
+			mi.lod_bias = 0.45
+		if mi.mesh and mi.mesh.get_aabb().get_longest_axis_size() < 0.4:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_dirt_meshes.append(mi)
 
 

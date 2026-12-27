@@ -51,7 +51,7 @@ void fragment() {
 	float grain = noise(local_pos * 71.0);
 	// Low on the body and facing down or sideways collects first; tops stay cleaner.
 	float height = clamp(1.25 - local_pos.y * 0.75, 0.0, 1.0);
-	float exposure = height * 0.75 + (1.0 - abs(local_nrm.y)) * 0.25 + 0.15;
+	float exposure = height * 0.75 + (1.0 - abs(local_nrm.y)) * 0.25 + 0.15 + (1.0 - COLOR.r) * 0.45;   // it packs into the corners
 	float dust_mask = smoothstep(1.12 - dirt * 0.95, 1.5 - dirt * 0.95, n * exposure * 1.25 + fine * 0.22 + grain * 0.12);
 	// A film of fine dust over everything, thicker on whatever faces the sky, rubbed thin in places.
 	float film = dirt * (0.14 + 0.26 * clamp(local_nrm.y, 0.0, 1.0)) * smoothstep(0.2, 0.7, n + (grain - 0.5) * 0.6);
