@@ -288,6 +288,7 @@ elif MX:
     body.append(sheet("skid", [[(x, y, z + (0.04 if abs(x) > 0.09 else 0)) for x in (-0.12, -0.07, 0, 0.07, 0.12)] for y, z in ((0.3, 0.37), (0.23, 0.28), (0.1, 0.262), (-0.08, 0.275))], "plastic", t=0.005))
 
 # --- Steering ---------------------------------------------------------------------------------
+gaiter = []            # rubber sleeves the game stretches between the two
 steer, fork = [], []   # what turns with the bars; what also slides up and down with the wheel
 axis = V((0, -math.sin(RAKE), math.cos(RAKE)))
 ahead = V((0, math.cos(RAKE), math.sin(RAKE)))
@@ -296,15 +297,15 @@ for s in (-1, 1):
     bottom = V((s * 0.095, FY, R))
     if SCR:
         # Conventional fork: chrome stanchions above, rubber gaiters, alloy lower legs.
-        steer.append(tube(f"stanchion{s}", top, top.lerp(bottom, 0.5), 0.02, "chrome", verts=20))
+        steer.append(tube(f"stanchion{s}", top, top.lerp(bottom, 0.79), 0.02, "chrome", verts=20))   # runs on down inside the lower leg
         for k in range(9):
-            c = top.lerp(bottom, 0.27 + k * 0.027)
-            steer.append(loft(f"gaiter{s}{k}", [c - axis * 0.011, c, c + axis * 0.011], [(0.025, 0.025), (0.033, 0.033), (0.025, 0.025)], "rubber", rows=4, segs=18))
+            c = top.lerp(bottom, 0.28 + k * 0.0285)
+            gaiter.append(loft(f"gaiter{s}{k}", [c - axis * 0.011, c, c + axis * 0.011], [(0.025, 0.025), (0.033, 0.033), (0.025, 0.025)], "rubber", rows=4, segs=18))
         fork.append(loft(f"lower{s}", [top.lerp(bottom, t) for t in (0.52, 0.56, 0.9, 1.0)], [(0.029, 0.029), (0.028, 0.028), (0.026, 0.026), (0.024, 0.03)], "alloy", rows=16, segs=22))
     else:
         steer.append(loft(f"outer{s}", [top.lerp(bottom, t) for t in (-0.02, 0.1, 0.2, 0.34, 0.5, 0.56)], [(0.027, 0.027), (0.031, 0.031), (0.028, 0.028), (0.031, 0.031), (0.027, 0.027), (0.029, 0.029)], "gold" if MX else "black", rows=26, segs=22))
         steer.append(bolts(f"fork_cap{s}", [top + axis * 0.02], axis, r=0.016, role="accent", depth=0.012))
-        fork.append(tube(f"stanchion{s}", top.lerp(bottom, 0.3), top.lerp(bottom, 0.96), 0.0225, "chrome", verts=20))
+        fork.append(tube(f"stanchion{s}", top.lerp(bottom, 0.22), top.lerp(bottom, 0.96), 0.0225, "chrome", verts=20))
         fork.append(loft(f"foot{s}", [top.lerp(bottom, 0.9), top.lerp(bottom, 0.95), bottom, bottom - axis * 0.03], [(0.024, 0.024), (0.026, 0.032), (0.025, 0.034), (0.02, 0.024)], "gunmetal", rows=12, segs=20, square=2.8))
         # A slim moulded guard wrapped round the front of the leg.
         rows = []
@@ -391,6 +392,10 @@ else:
         steer.append(on_surface(plate(f"ff_stripe{s}", 0.018, 0.4, (s * 0.04, FY + 0.05, 1.05), (0, 0, 1), (0, 1, 0), "accent", r=0.004, t=0.001), ff, 0.0015))
 steer_pivot(join("steer", steer), HEAD, RAKE)
 steer_pivot(join("fork", fork), HEAD, RAKE)
+if gaiter:   # its origin at the sleeves' upper end, its foot on the lower legs
+    L = (HEAD + axis * 0.12 - V((0, FY, R))).length
+    steer_pivot(join("gaiter", gaiter), HEAD + axis * (0.12 - 0.265 * L), RAKE)
+    empty("gaiter_foot", HEAD + axis * (0.12 - 0.525 * L))
 
 # Rider: seated, hands on the grips, boots on the pegs. The game poses the segments every
 # frame (lean, crouch, stand up in the air) and turns them into a ragdoll in a crash.

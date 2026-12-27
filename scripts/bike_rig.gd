@@ -24,6 +24,9 @@ var _steer0: Transform3D
 var _swing0: Transform3D
 var _shock0: Transform3D
 var _shock_foot: Vector3
+var _gaiter: Node3D        ## fork sleeves, on the bikes that have them
+var _gaiter0: Transform3D  ## in the bars' frame
+var _gaiter_len := 1.0
 var _hub_f: Vector3        ## at ride height, in the model
 var _hub_r: Vector3
 var _dive := Vector2.ZERO  ## weight thrown forward (+) or back, metres at the axles, on a spring
@@ -52,6 +55,10 @@ func _init(v: Vehicle, visual: Node3D) -> void:
 	_swing0 = _swing.transform
 	_shock0 = _shock.transform
 	_shock_foot = (visual.find_child("shock_foot", true, false) as Node3D).position
+	_gaiter = visual.find_child("gaiter", true, false)
+	if _gaiter:
+		_gaiter0 = _steer0.affine_inverse() * _gaiter.transform
+		_gaiter_len = _gaiter.position.distance_to((visual.find_child("gaiter_foot", true, false) as Node3D).position)
 	for w in v.wheels:
 		(_front if w.steer else _rear).append(w)
 	_hub_f = _front[0].base.origin
@@ -98,6 +105,8 @@ func pose(delta: float) -> void:
 	_steer.transform = steer
 	var leg := steer * Transform3D(Basis.IDENTITY, Vector3.UP * slide)
 	_fork.transform = leg
+	if _gaiter:   # one end on the clamp, the other follows the lower legs
+		_gaiter.transform = steer * _gaiter0 * Transform3D(Basis.from_scale(Vector3(1.0, 1.0 - slide / _gaiter_len, 1.0)), Vector3.ZERO)
 	_spin.x = _roll(_spin.x, _front, delta)
 	(_front[0].node as Node3D).transform = leg * _steer0.affine_inverse() * Transform3D(Basis(Vector3.RIGHT, -_spin.x) * _front[0].base.basis, _hub_f)
 	# Rear: turn the arm until its axle is at the hub's height.

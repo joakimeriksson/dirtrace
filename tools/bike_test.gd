@@ -2,7 +2,7 @@ extends Node3D
 
 ## Does each motorcycle keep its parts out of its wheels? Holds the suspension, bars and lean at
 ## their extremes, and past them, and counts the frame's vertices inside either tyre; then checks
-## that the wheels stay on the ground and that each joint moved. With DR_SHOTS set (and a window) it
+## that the wheels stay on the ground and that the fork's tubes never pull out of each other. With DR_SHOTS set (and a window) it
 ## saves a picture of each pose instead (DR_ONLY=<id> for which bike). Run:
 ##   godot --headless --path . res://tools/bike_test.tscn
 
@@ -88,7 +88,32 @@ func _check(p: Array) -> void:
 		out += "  off ground %+.3f" % (low - ground)
 		if absf(low - ground) > 0.025:
 			_bad += 1
+	# Down each fork leg, what turns with the bars must reach past the top of what slides.
+	var frame: Transform3D = v._bike._steer.global_transform.affine_inverse()
+	var upper := _leg_span(v._bike._steer, frame)
+	var lower := _leg_span(v._bike._fork, frame)
+	var overlap := lower.y - upper.x
+	out += "  fork overlap %.3f" % overlap
+	if overlap < 0.015:
+		_bad += 1
+	if v._bike._gaiter:
+		var gap := _leg_span(v._bike._gaiter, frame).x - lower.y
+		out += "  sleeve gap %.3f" % gap
+		if gap > 0.01:
+			_bad += 1
 	print(out)
+
+
+## Lowest and highest point of `node` close round the fork legs, along the steering axis.
+func _leg_span(node: Node3D, frame: Transform3D) -> Vector2:
+	var span := Vector2(INF, -INF)
+	var to := frame * node.global_transform
+	for s in node.mesh.get_surface_count():
+		for q in node.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+			var c: Vector3 = to * q
+			if Vector2(absf(c.x) - 0.095, c.z).length() < 0.035:
+				span = Vector2(minf(span.x, c.y), maxf(span.y, c.y))
+	return span
 
 
 func _process(_d: float) -> void:
