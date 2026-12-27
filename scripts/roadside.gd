@@ -111,6 +111,9 @@ func _material(kind: String, snowy: bool) -> Material:
 	if snowy:
 		m.set_shader_parameter("frost", Color(0.86, 0.9, 0.97))
 		m.set_shader_parameter("frosted", 0.9)
+	elif race.track.env.get("wayside", "") == "swamp" and kind != "stone":
+		m.set_shader_parameter("frost", Color(0.42, 0.47, 0.2))   # nothing is dry down here
+		m.set_shader_parameter("frosted", 0.8)
 	_mats[kind] = m
 	return m
 

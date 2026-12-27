@@ -45,6 +45,9 @@ func build(p_race) -> void:
 	var roadside := Roadside.new()
 	add_child(roadside)
 	roadside.build(race)
+	var wayside := Wayside.new()
+	add_child(wayside)
+	wayside.build(race)
 	festival = Festival.new()
 	festival.name = "Festival"
 	add_child(festival)
@@ -602,10 +605,11 @@ func _scrapwalls(list: Array) -> void:
 
 
 func _wrecks(list: Array) -> void:
-	var defs := VehicleDefs.ALL
+	var sunk := 0.4 if race.track.env.get("wayside", "") == "swamp" else 0.0   # the mud has had them a while
 	var i := 0
 	for b in list:
-		var d: Dictionary = defs[i % 2]   # buggies and rigs; a dead bike just looks like scrap
+		# Cars and trucks; a dead bike just looks like scrap.
+		var d: Dictionary = VehicleDefs.by_id(["buggy", "rally", "plugger", "rally", "rig"][i % 5])
 		i += 1
 		var path: String = d.model
 		var node: Node3D
@@ -616,7 +620,7 @@ func _wrecks(list: Array) -> void:
 			var bm := BoxMesh.new()
 			bm.size = d.box
 			(node as MeshInstance3D).mesh = bm
-		node.position = Vector3(b[0], b[1] - 0.3, b[2])
+		node.position = Vector3(b[0], b[1] - (0.3 if sunk == 0.0 else sunk * float(d.box.y)), b[2])
 		node.rotation = Vector3(randf_range(-0.3, 0.3), b[4], PI if i % 3 == 0 else randf_range(-0.4, 0.4))
 		add_child(node)
 		_burnt(node)

@@ -95,7 +95,7 @@ func _build_mesh(far: PackedFloat32Array, splat_tex: Texture2D, info: Dictionary
 			_material.set_shader_parameter(key, Color(look[key][0], look[key][1], look[key][2]))
 	if look.has("tint_strength"):
 		_material.set_shader_parameter("tint_strength", float(look.tint_strength))
-	for key in ["wetness", "bands", "snowline", "wild"]:
+	for key in ["wetness", "bands", "snowline", "wild", "swamp", "swamp_level", "cracked", "ice_walls"]:
 		if look.has(key):
 			_material.set_shader_parameter(key, float(look[key]))
 	if growth_image:

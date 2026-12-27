@@ -85,6 +85,12 @@ float height_at(vec2 p) {
 	return height_lod(p, 1.0);
 }
 
+// A swamp: low flat ground off the road is black peat and moss with pools standing in it.
+uniform float swamp = 0.0;
+uniform float swamp_level = 19.0;
+uniform float cracked = 0.0;     // a road of baked earth split into plates, bedrock showing through
+uniform float ice_walls = 0.0;   // frozen falls down the cliffs of a snow track
+
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float s = length(MODEL_MATRIX[0].xyz);
@@ -243,6 +249,29 @@ void fragment() {
 		}
 	}
 
+	if (swamp > 0.0) {
+		// Grey-green earth all the way up the hills: no desert red here.
+		float grey = dot(col.rgb, vec3(0.3, 0.5, 0.2));
+		col.rgb = mix(col.rgb, grey * mix(vec3(0.92, 0.88, 0.62), vec3(0.72, 0.80, 0.46), smoothstep(0.35, 0.65, m)), 0.88 * swamp);
+		ground = col;
+		float low = swamp * (1.0 - smoothstep(swamp_level - 3.0, swamp_level + 9.0, world_pos.y + (m - 0.5) * 9.0)) * (1.0 - smoothstep(0.03, 0.12, slope));
+		if (low > 0.01) {
+			float lum = dot(col.rgb, vec3(0.3, 0.5, 0.2));
+			float wetter = vnoise(p / 13.0 + 3.0) * 0.55 + vnoise(p / 4.3) * 0.3 + vnoise(p / 1.6) * 0.15;
+			vec3 peat = lum * vec3(0.52, 0.42, 0.28);
+			vec3 moss = lum * mix(vec3(0.62, 0.74, 0.22), vec3(0.86, 0.78, 0.34), vnoise(p / 7.0));
+			vec3 bog = mix(moss, peat, smoothstep(0.38, 0.56, wetter + (ground.r - 0.4) * 0.3));
+			float pool = smoothstep(0.57, 0.62, wetter);
+			bog = mix(bog, vec3(0.03, 0.028, 0.016), pool);
+			// Duckweed gathered along the edge of a pool.
+			bog = mix(bog, vec3(0.16, 0.22, 0.05), smoothstep(0.56, 0.6, wetter) * (1.0 - smoothstep(0.61, 0.66, wetter)) * step(0.45, vnoise(p * 2.7)) * 0.9);
+			col.rgb = mix(col.rgb, bog, low);
+			col.a = mix(col.a, mix(0.8, 0.0, pool), low);
+			tn = normalize(mix(tn, vec3(0.0, 0.0, 1.0), pool * low * 0.98));
+			ground = mix(ground, col, low);
+		}
+	}
+
 	// Road: red dusty dirt with tyre tracks; ruts darker and smoother where the wheels run.
 	if (road > 0.001) {
 		vec2 rp = p;
@@ -255,7 +284,7 @@ void fragment() {
 		if (snowy) {
 			// Packed snow: the bare patches only show through faintly.
 			float lum = dot(r.rgb, vec3(0.3, 0.5, 0.2));
-			r.rgb = mix(r.rgb, mix(vec3(0.50, 0.56, 0.66), vec3(0.86, 0.9, 0.96), smoothstep(0.05, 0.5, lum)), 0.72);
+			r.rgb = mix(r.rgb, mix(vec3(0.66, 0.70, 0.76), vec3(0.88, 0.91, 0.95), smoothstep(0.05, 0.5, lum)), 0.88);
 		} else {
 			// Loose stones swept off the racing line to the edges, pale ones and dark ones.
 			vec2 cell = floor(p * 5.7);
@@ -274,6 +303,26 @@ void fragment() {
 			float s = across * 2.0 - 1.0;
 			float d = (lat - 0.35) / 0.07;
 			rn.xy += clamp(g * sign(s) * vec2(1.0, -1.0), vec2(-0.06), vec2(0.06)) * d * exp(-d * d) * 9.0 * (1.0 - 0.7 * wild) * (1.0 - smoothstep(50.0, 90.0, dist));
+		}
+		if (cracked > 0.0) {
+			// Bedrock through the dirt in places, and the baked crust between split into plates.
+			float bare = vnoise(p / 11.0 + 21.0) * 0.6 + vnoise(p / 3.4) * 0.4;
+			rocky = max(rocky, cracked * smoothstep(0.52, 0.66, bare));
+			float near = 1.0 - smoothstep(12.0, 38.0, dist);
+			if (near > 0.0) {
+				vec2 q = p / 0.62 + (vec2(vnoise(p * 2.7), vnoise(p * 2.7 + 9.0)) - 0.5) * 0.3;
+				vec2 qi = floor(q);
+				float d1 = 9.0;
+				float d2 = 9.0;
+				for (int k = 0; k < 9; k++) {
+					vec2 g = qi + vec2(float(k % 3) - 1.0, float(k / 3) - 1.0);
+					float d = length(q - g - vec2(hash12(g), hash12(g + 5.1)));
+					if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+				}
+				float split = (1.0 - smoothstep(0.01, 0.065, d2 - d1)) * smoothstep(0.35, 0.6, vnoise(p / 6.0 + 2.0)) * near * cracked;
+				r.rgb *= 1.0 - 0.45 * split;
+			}
+			r.rgb *= mix(1.0, mix(0.86, 1.35, smoothstep(0.3, 0.7, vnoise(p / 26.0) * 0.6 + vnoise(p / 7.0) * 0.4)), cracked);
 		}
 		if (wetness > 0.0) {
 			float pool = smoothstep(1.02 - wetness * 0.55, 1.12 - wetness * 0.55, vnoise(p / 6.0) * 0.7 + vnoise(p / 1.9) * 0.3 + rut * 0.3);
@@ -306,6 +355,9 @@ void fragment() {
 				rn = normalize(mix(rn, bare_n, through));
 			}
 		}
+		if (swamp > 0.0) {
+			r.rgb = mix(r.rgb, dot(r.rgb, vec3(0.3, 0.5, 0.2)) * vec3(1.04, 0.96, 0.8), 0.8 * swamp);
+		}
 		col = mix(col, r, hb);
 		tn = normalize(mix(tn, rn, hb));
 	}
@@ -313,6 +365,17 @@ void fragment() {
 		vec4 md = sample_alb(p, 4.0, 4.0, m);
 		vec3 mdn = sample_nrm(p, 4.0, 4.0, m);
 		float mb = smoothstep(0.25, 0.6, mud + (md.r - 0.3) * 0.5);
+		if (snowy) {
+			// Lake ice: dark clear water under it, clouded white in places, healed cracks across.
+			float haze = vnoise(p / 9.0) * 0.5 + vnoise(p / 2.7) * 0.3 + vnoise(p / 0.8) * 0.2;
+			float heal = smoothstep(0.012, 0.0, abs(vnoise(p / 6.0 + 17.0) * 0.7 + vnoise(p / 1.3) * 0.3 - 0.5)) + 0.7 * smoothstep(0.014, 0.0, abs(vnoise(p / 2.4 + 3.0) * 0.7 + vnoise(p / 0.6) * 0.3 - 0.5));
+			md.rgb = mix(vec3(0.16, 0.20, 0.22), vec3(0.56, 0.62, 0.65), smoothstep(0.35, 0.75, haze));
+			md.rgb = mix(md.rgb, vec3(0.72, 0.79, 0.83), clamp(heal, 0.0, 1.0) * 0.22);
+			mdn = vec3(0.0, 0.0, 1.0);
+		}
+		if (swamp > 0.0) {
+			md.rgb = mix(md.rgb, dot(md.rgb, vec3(0.3, 0.5, 0.2)) * vec3(1.06, 0.94, 0.74), 0.8 * swamp);
+		}
 		col = mix(col, md, mb);
 		col.a = mix(col.a, snowy ? 0.04 : 0.25, mb * 0.8);   // wet: shinier; ice: a mirror
 		tn = normalize(mix(tn, mdn, mb));
@@ -366,6 +429,18 @@ void fragment() {
 			c.rgb = mix(vec3(dot(c.rgb, vec3(0.3, 0.45, 0.25))), c.rgb, 0.3) * vec3(0.82, 0.86, 0.94);
 			float ledge = smoothstep(0.45, 0.75, cn.y + (vnoise(world_pos.xz / 2.5 + world_pos.y * 0.3) - 0.5) * 0.5);
 			vec4 snow_c = sample_alb(p, 6.0, 1.0, m);
+			if (ice_walls > 0.0) {
+				// Frozen falls: fluted curtains of blue-white ice hanging down the rock.
+				// Laid out along x on faces that look along z and the other way round, then blended.
+				float wx = smoothstep(0.35, 0.65, bw.x / max(bw.x + bw.z, 0.001));
+				float yy = world_pos.y;
+				float curtain = mix(vnoise(vec2(p.x / 9.0, yy / 40.0)) * 0.65 + vnoise(vec2(p.x / 2.6, yy / 15.0)) * 0.35, vnoise(vec2(p.y / 9.0 + 40.0, yy / 40.0)) * 0.65 + vnoise(vec2(p.y / 2.6, yy / 15.0)) * 0.35, wx);
+				curtain = smoothstep(0.46, 0.64, curtain) * ice_walls * fine_weight;
+				float flute = mix(vnoise(vec2(p.x * 1.3, yy * 0.09)) * 0.55 + vnoise(vec2(p.x * 3.4, yy * 0.2)) * 0.45, vnoise(vec2(p.y * 1.3, yy * 0.09)) * 0.55 + vnoise(vec2(p.y * 3.4, yy * 0.2)) * 0.45, wx);
+				vec2 along = vec2(-n.z, n.x);
+				c = mix(c, vec4(mix(vec3(0.24, 0.40, 0.50), vec3(0.72, 0.81, 0.86), smoothstep(0.2, 0.75, flute)), 0.18), curtain * 0.85);
+				cn = normalize(cn + vec3(along.x, 0.0, along.y) * (flute - 0.5) * 0.9 * curtain);
+			}
 			c = mix(c, snow_c, ledge);
 			cn = normalize(mix(cn, n, ledge * 0.6));
 		}

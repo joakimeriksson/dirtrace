@@ -11,6 +11,8 @@
   "conform": 0.85
  },
  "env": {
+    "wayside": "desert",
+    "cracked": 0.45,
     "cumulus": 0.5,
     "road_tint": [0.86, 0.95, 1.02],
     "ground_tint": [1.0, 0.99, 0.95]

@@ -18,6 +18,9 @@
   "props": 0.6
  },
  "env": {
+    "wayside": "swamp",
+    "swamp": 1.0,
+    "swamp_level": 27.0, "rock_tint": [0.62, 0.66, 0.52],
     "sun_elevation": 52,
     "sun_azimuth": 150,
     "sun_color": [0.95, 0.9, 0.8],
@@ -30,10 +33,10 @@
     "fog_density": 0.0013,
     "exposure": 0.95,
     "clouds": 1.0,
-    "strata_tint": [0.6, 0.6, 0.5],
+    "strata_tint": [0.6, 0.66, 0.46],
     "tint_strength": 0.5,
     "ground_tint": [0.74, 0.79, 0.72],
-    "road_tint": [0.55, 0.74, 0.86],
+    "road_tint": [0.80, 0.78, 0.70],
     "wetness": 0.75,
     "band_pale": [0.62, 0.57, 0.46],
     "band_deep": [0.3, 0.26, 0.22],

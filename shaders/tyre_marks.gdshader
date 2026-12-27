@@ -62,8 +62,8 @@ void fragment() {
 	blocks = mix(blocks, 0.5, max(blur, smoothstep(0.15, 0.7, smear)));
 	float streaks = lumps(vec2(at.x * 7.0, at.y * 0.25)) * smear;
 
-	vec3 floor_col = mix(mix(vec3(0.74, 0.70, 0.67), vec3(0.62, 0.60, 0.58), wet), vec3(0.74, 0.79, 0.86), snow);
-	vec3 block_col = mix(mix(vec3(0.46, 0.41, 0.38), vec3(0.34, 0.32, 0.31), wet), vec3(0.50, 0.57, 0.68), snow);
+	vec3 floor_col = mix(mix(vec3(0.83, 0.80, 0.78), vec3(0.74, 0.72, 0.70), wet), vec3(0.84, 0.86, 0.89), snow);
+	vec3 block_col = mix(mix(vec3(0.62, 0.57, 0.54), vec3(0.50, 0.48, 0.46), wet), vec3(0.68, 0.72, 0.78), snow);
 	vec3 pressed = mix(floor_col, block_col, clamp(blocks + streaks * 0.35 - 0.1 * smear, 0.0, 1.0));
 	pressed *= 0.92 + 0.16 * rough;
 	vec3 raised = vec3(mix(1.13, 1.05, snow));

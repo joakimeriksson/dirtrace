@@ -23,6 +23,8 @@
   "props": 0.7
  },
  "env": {
+    "wayside": "ice",
+    "ice_walls": 1.0,
     "snow": true,
     "snowfall": 1.0,
     "sun_elevation": 30,

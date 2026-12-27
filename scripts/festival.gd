@@ -16,6 +16,7 @@ extends Node3D
 ## The static parts are merged into one mesh (a surface per material) and the crowd is four
 ## MultiMeshes animated in a shader, so the whole festival is a few dozen draw calls.
 
+const CLOSE := 38.0          ## metres within which spectators are drawn in full
 const STENCIL := preload("res://assets/fonts/BlackOpsOne-Regular.ttf")
 const SHIRTS := [Color(0.85, 0.85, 0.8), Color(0.1, 0.1, 0.11), Color(0.55, 0.12, 0.1), Color(0.2, 0.3, 0.5), Color(0.75, 0.6, 0.2), Color(0.25, 0.4, 0.25), Color(0.5, 0.45, 0.4)]
 const TRUCK_PAINT := [Color(0.72, 0.68, 0.58), Color(0.35, 0.2, 0.12), Color(0.3, 0.33, 0.25), Color(0.5, 0.5, 0.48), Color(0.55, 0.3, 0.1), Color(0.2, 0.25, 0.3)]
@@ -127,6 +128,37 @@ class Kit:
 		m.radial_segments = segments
 		m.rings = segments / 2 + 1
 		cmesh(key, m, Transform3D(Basis.from_scale(scale), at), color)
+
+	## A smooth limb or body through `rings`: [centre, half width, half depth, colour], capped.
+	func loft(key: String, rings: Array, sides := 12) -> void:
+		var st := tool(key)
+		var pts := []
+		for i in rings.size():
+			var y: Vector3 = ((rings[mini(i + 1, rings.size() - 1)][0] as Vector3) - rings[maxi(i - 1, 0)][0]).normalized()
+			var z := Vector3.BACK - y * y.dot(Vector3.BACK)
+			z = z.normalized() if z.length() > 0.2 else (Vector3.UP - y * y.y).normalized()
+			var x := y.cross(z)
+			var row := []
+			for k in sides:
+				var a := TAU * k / sides
+				var rx: float = rings[i][1]
+				var rz: float = rings[i][2]
+				row.append([rings[i][0] + x * cos(a) * rx + z * sin(a) * rz, (x * cos(a) / maxf(rx, 0.001) + z * sin(a) / maxf(rz, 0.001)).normalized()])
+			pts.append(row)
+		for i in rings.size() - 1:
+			for k in sides:
+				var j := (k + 1) % sides
+				for q in [[i, k], [i, j], [i + 1, j], [i, k], [i + 1, j], [i + 1, k]]:
+					st.set_color(rings[q[0]][3])
+					st.set_normal(pts[q[0]][q[1]][1])
+					st.add_vertex(pts[q[0]][q[1]][0])
+		for e in [0, rings.size() - 1]:
+			var n: Vector3 = (rings[e][0] - rings[1 if e == 0 else e - 1][0]).normalized()
+			for k in sides:
+				st.set_color(rings[e][3])
+				st.set_normal(n)
+				for v in [rings[e][0], pts[e][k][0], pts[e][(k + 1) % sides][0]]:
+					st.add_vertex(v)
 
 	## A coloured box, its faces wound to face outward.
 	func cbox(key: String, xf: Transform3D, size: Vector3, color: Color) -> void:
@@ -802,6 +834,97 @@ func _person_mesh(pose: int, head: int) -> ArrayMesh:
 	return k.commit()
 
 
+## The same figure for when you pass right by: baggy trousers over boots, a loose top with a hem,
+## collar and sleeves, hands with fingers, and a head with a jaw, brow, nose and hair. Vertex
+## alpha is the same code as in _person_mesh; the shader draws the eyes, prints and creases.
+func _body_mesh(pose: int, head: int) -> ArrayMesh:
+	var k := Kit.new()
+	k.materials["c_p"] = _crowd_mat
+	var shirt := Color(1, 1, 1, 1.0)
+	var shade := Color(0.62, 0.62, 0.62, 1.0)
+	var cap := Color(1, 1, 1, 0.875)
+	var hair := Color(1, 1, 1, 0.75)
+	var skin := Color(1, 1, 1, 0.5)
+	var pants := Color(1, 1, 1, 0.25)
+	var shoe := Color(0.10, 0.085, 0.07, 0.0)
+	var sole := Color(0.03, 0.03, 0.03, 0.0)
+	# Weight on one leg, the other a little forward.
+	for sx: float in [-1.0, 1.0]:
+		var step := -0.07 if sx < 0.0 else 0.03
+		var foot := Vector3(sx * 0.125, 0.0, step)
+		k.loft("c_p", [
+			[Vector3(sx * 0.08, 0.95, 0.0), 0.075, 0.08, pants], [Vector3(sx * 0.092, 0.84, -0.003), 0.09, 0.104, pants],
+			[Vector3(sx * 0.105, 0.64, step * 0.4 - 0.02), 0.078, 0.088, pants], [Vector3(sx * 0.11, 0.52, step * 0.6 - 0.035), 0.069, 0.077, pants],
+			[Vector3(sx * 0.115, 0.4, step * 0.8 - 0.01), 0.068, 0.078, pants], [Vector3(sx * 0.12, 0.24, step), 0.06, 0.068, pants],
+			[Vector3(sx * 0.122, 0.13, step), 0.068, 0.075, pants], [Vector3(sx * 0.123, 0.085, step - 0.005), 0.072, 0.082, pants]], 12)
+		k.loft("c_p", [[foot + Vector3(0, 0.045, 0.085), 0.03, 0.032, shoe], [foot + Vector3(0, 0.062, 0.05), 0.044, 0.055, shoe], [foot + Vector3(0, 0.055, -0.03), 0.047, 0.05, shoe],
+			[foot + Vector3(0, 0.042, -0.12), 0.05, 0.036, shoe], [foot + Vector3(0, 0.032, -0.18), 0.03, 0.022, shoe]], 10)
+		k.cbox("c_p", Transform3D(Basis(), foot + Vector3(0, 0.008, -0.045)), Vector3(0.098, 0.022, 0.27), sole)
+	k.loft("c_p", [[Vector3(0, 0.84, 0.0), 0.12, 0.09, pants], [Vector3(0, 0.92, 0.005), 0.16, 0.108, pants], [Vector3(0, 1.0, 0.0), 0.12, 0.08, pants]], 16)
+	# The top: a loose hem, in at the waist, full at the chest, sloping shoulders, a collar.
+	k.loft("c_p", [
+		[Vector3(0, 0.86, 0.0), 0.19, 0.134, shade], [Vector3(0, 0.865, 0.0), 0.203, 0.148, shirt], [Vector3(0, 0.98, 0.0), 0.188, 0.134, shirt],
+		[Vector3(0, 1.1, -0.002), 0.172, 0.122, shirt], [Vector3(0, 1.22, -0.006), 0.184, 0.13, shirt], [Vector3(0, 1.33, -0.004), 0.2, 0.128, shirt],
+		[Vector3(0, 1.41, 0.004), 0.196, 0.108, shirt], [Vector3(0, 1.46, 0.01), 0.14, 0.085, shirt], [Vector3(0, 1.49, 0.01), 0.074, 0.068, shirt], [Vector3(0, 1.505, 0.008), 0.066, 0.062, shade]], 18)
+	k.loft("c_p", [[Vector3(0, 1.46, 0.012), 0.056, 0.056, skin], [Vector3(0, 1.53, 0.002), 0.052, 0.055, skin], [Vector3(0, 1.59, -0.004), 0.054, 0.058, skin]], 10)
+	# Head: chin, jaw, cheeks, brow, crown.
+	var hc := Vector3(0, 1.66, 0)
+	k.loft("c_p", [
+		[hc + Vector3(0, -0.118, -0.045), 0.022, 0.026, skin], [hc + Vector3(0, -0.10, -0.034), 0.046, 0.056, skin], [hc + Vector3(0, -0.065, -0.014), 0.064, 0.08, skin],
+		[hc + Vector3(0, -0.015, -0.002), 0.075, 0.093, skin], [hc + Vector3(0, 0.035, 0.002), 0.078, 0.098, skin], [hc + Vector3(0, 0.075, 0.008), 0.072, 0.092, skin],
+		[hc + Vector3(0, 0.105, 0.012), 0.05, 0.066, skin], [hc + Vector3(0, 0.12, 0.014), 0.012, 0.016, skin]], 16)
+	k.loft("c_p", [[hc + Vector3(0, 0.022, -0.09), 0.009, 0.01, skin], [hc + Vector3(0, -0.012, -0.108), 0.014, 0.014, skin], [hc + Vector3(0, -0.026, -0.1), 0.018, 0.012, skin]], 8)
+	for sx: float in [-1.0, 1.0]:
+		k.cball("c_p", hc + Vector3(sx * 0.079, -0.005, 0.01), 0.024, skin, Vector3(0.45, 1.15, 0.8), 8)
+	match head:
+		0:
+			k.loft("c_p", [[hc + Vector3(0, -0.035, 0.05), 0.06, 0.055, hair], [hc + Vector3(0, 0.02, 0.036), 0.083, 0.076, hair], [hc + Vector3(0, 0.058, 0.026), 0.084, 0.088, hair], [hc + Vector3(0, 0.074, 0.01), 0.084, 0.108, hair],
+				[hc + Vector3(0, 0.105, 0.01), 0.064, 0.084, hair], [hc + Vector3(0, 0.134, 0.012), 0.022, 0.03, hair]], 14)
+		1:
+			k.loft("c_p", [[hc + Vector3(0, -0.03, 0.055), 0.058, 0.05, hair], [hc + Vector3(0, 0.03, 0.03), 0.081, 0.08, hair]], 12)
+			k.loft("c_p", [[hc + Vector3(0, 0.036, 0.004), 0.083, 0.104, cap], [hc + Vector3(0, 0.085, 0.006), 0.081, 0.101, cap], [hc + Vector3(0, 0.12, 0.01), 0.06, 0.078, cap], [hc + Vector3(0, 0.137, 0.012), 0.014, 0.018, cap]], 14)
+			k.loft("c_p", [[hc + Vector3(0, 0.046, -0.08), 0.078, 0.008, cap], [hc + Vector3(0, 0.044, -0.135), 0.07, 0.007, cap], [hc + Vector3(0, 0.032, -0.18), 0.036, 0.005, cap]], 10)
+			for sx: float in [-1.0, 1.0]:
+				k.cball("c_p", hc + Vector3(sx * 0.034, 0.012, -0.093), 0.027, Color(0.02, 0.02, 0.025, 0.0), Vector3(1.0, 0.72, 0.4), 8)
+		2:
+			k.loft("c_p", [[hc + Vector3(0, -0.27, 0.075), 0.055, 0.02, hair], [hc + Vector3(0, -0.16, 0.07), 0.086, 0.036, hair], [hc + Vector3(0, -0.04, 0.046), 0.09, 0.064, hair],
+				[hc + Vector3(0, 0.03, 0.036), 0.089, 0.078, hair], [hc + Vector3(0, 0.06, 0.026), 0.088, 0.088, hair], [hc + Vector3(0, 0.076, 0.01), 0.086, 0.108, hair], [hc + Vector3(0, 0.112, 0.01), 0.062, 0.082, hair], [hc + Vector3(0, 0.138, 0.012), 0.02, 0.028, hair]], 14)
+	var wrists: Array = [
+		[Vector3(-0.36, 1.97, -0.05), Vector3(0.3, 2.0, -0.02)],
+		[Vector3(-0.25, 0.97, -0.08), Vector3(0.28, 1.99, -0.08)],
+		[Vector3(-0.27, 0.93, -0.05), Vector3(0.19, 1.13, -0.25)],
+		[Vector3(-0.05, 1.93, -0.12), Vector3(0.05, 1.93, -0.12)],
+	][pose]
+	for i in 2:
+		var sx := -1.0 if i == 0 else 1.0
+		var shoulder := Vector3(sx * 0.178, 1.395, 0.004)
+		var wrist: Vector3 = wrists[i]
+		var mid := (shoulder + wrist) * 0.5
+		var reach := shoulder.distance_to(wrist)
+		var bend := sqrt(maxf(0.3 * 0.3 - reach * reach * 0.25, 0.0))
+		var out := Vector3(sx * 0.8, -0.2, 0.35).normalized()
+		var axis := (wrist - shoulder).normalized()
+		out = (out - axis * out.dot(axis)).normalized()
+		var elbow := mid + out * bend
+		var hem := shoulder.lerp(elbow, 0.62)
+		k.loft("c_p", [[shoulder - (elbow - shoulder).normalized() * 0.05, 0.04, 0.045, shirt], [shoulder, 0.068, 0.072, shirt], [shoulder.lerp(elbow, 0.3), 0.063, 0.066, shirt], [hem, 0.064, 0.066, shirt], [hem, 0.05, 0.052, shade]], 12)
+		k.loft("c_p", [[shoulder.lerp(elbow, 0.5), 0.046, 0.047, skin], [elbow.lerp(shoulder, 0.12), 0.041, 0.042, skin], [elbow, 0.04, 0.041, skin], [elbow.lerp(wrist, 0.28), 0.043, 0.041, skin], [elbow.lerp(wrist, 0.75), 0.032, 0.029, skin], [wrist, 0.028, 0.023, skin]], 12)
+		var fwd := (wrist - elbow).normalized()
+		var flat := fwd.cross(Vector3.BACK if absf(fwd.z) < 0.8 else Vector3.UP).normalized()
+		if pose == 1 and i == 1:
+			k.cball("c_p", wrist + fwd * 0.045, 0.047, skin, Vector3(1.0, 0.95, 0.85), 10)   # a fist
+			k.climb("c_p", wrist + fwd * 0.02 - flat * 0.03, wrist + fwd * 0.05 + Vector3(0, 0, -0.045), 0.015, 0.012, skin, 1.0, 6)
+		else:
+			k.loft("c_p", [[wrist, 0.026, 0.022, skin], [wrist + fwd * 0.04, 0.041, 0.018, skin], [wrist + fwd * 0.085, 0.041, 0.015, skin]], 8)
+			for f in 4:
+				var root := wrist + fwd * 0.08 + flat * (f - 1.5) * 0.02
+				k.climb("c_p", root, root + fwd * (0.07 - 0.012 * absf(f - 1.4)) + flat * (f - 1.5) * 0.006 + Vector3(0, 0, -0.012), 0.0095, 0.007, skin, 1.0, 5)
+			k.climb("c_p", wrist + fwd * 0.03 - flat * sx * 0.03, wrist + fwd * 0.075 - flat * sx * 0.065, 0.012, 0.009, skin, 1.0, 5)
+	if pose == 2:
+		k.climb("c_p", wrists[1] + Vector3(0, -0.02, -0.07), wrists[1] + Vector3(0, 0.1, -0.07), 0.033, 0.033, Color(0.75, 0.15, 0.1, 0.0), 1.0, 10)
+	return k.commit()
+
+
 func _spawn_crowd(people: Array, label: String) -> void:
 	var groups := {}   # Vector2i(pose, head) -> people
 	for p in people:
@@ -819,10 +942,21 @@ func _spawn_crowd(people: Array, label: String) -> void:
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])
 			mm.set_instance_custom_data(i, list[i][1])
+		# Close by, each has a proper body, face and clothes.
+		var close := mm.duplicate() as MultiMesh
+		close.mesh = _body_mesh(key.x, key.y)
+		var ci := MultiMeshInstance3D.new()
+		ci.name = "%sclose%d_%d" % [label, key.x, key.y]
+		ci.multimesh = close
+		ci.visibility_range_end = CLOSE
+		ci.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ci.extra_cull_margin = 2.0
+		add_child(ci)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "%s%d_%d" % [label, key.x, key.y]
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_begin = CLOSE
 		mmi.visibility_range_end = 600.0
 		# The shader makes them hop: give the culling some headroom.
 		mmi.extra_cull_margin = 2.0

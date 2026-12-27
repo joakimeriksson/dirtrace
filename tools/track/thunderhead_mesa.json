@@ -18,6 +18,8 @@
   "props": 0.8
  },
  "env": {
+    "wayside": "mesa",
+    "cracked": 1.0,
     "sun_elevation": 17,
     "sun_azimuth": -70,
     "sun_color": [1.0, 0.72, 0.48],
