@@ -38,6 +38,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_engines_bus()
 	_ensure_tyres_bus()
+	_ensure_blast_bus()
 	# Eight engines, explosions and music can add up past full scale; catch it before it clips.
 	var limiter := AudioEffectHardLimiter.new()
 	limiter.ceiling_db = -1.0
@@ -115,6 +116,28 @@ func _ensure_engines_bus() -> void:
 	glue.attack_us = 5000.0
 	glue.release_ms = 150.0
 	AudioServer.add_bus_effect(index, glue)
+
+
+## Explosions have their own bus, inside the effects fader. While one sounds, engines and music
+## duck under it: that room is what makes it big, more than its own level.
+func _ensure_blast_bus() -> void:
+	if AudioServer.get_bus_index("Blast") >= 0:
+		return
+	AudioServer.add_bus()
+	var index := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(index, "Blast")
+	AudioServer.set_bus_send(index, "SFX")
+	for ducked in [["Engines", 6.0], ["Music", 5.0]]:
+		var bus := AudioServer.get_bus_index(ducked[0])
+		if bus < 0:
+			continue
+		var duck := AudioEffectCompressor.new()
+		duck.sidechain = &"Blast"
+		duck.threshold = -13.0
+		duck.ratio = ducked[1]
+		duck.attack_us = 3000.0
+		duck.release_ms = 350.0
+		AudioServer.add_bus_effect(bus, duck)
 
 
 ## Tyre noise has its own bus with a low-pass. It was 1.5 kHz against the old, bright tyre;

@@ -1103,7 +1103,7 @@ func _firework() -> void:
 	p.position = at
 	add_child(p)
 	p.emitting = true
-	Sfx.play_at("explosion", at, 1.7, -9.0, 90.0, 0.3)
+	Sfx.play_at("firework", at, 1.7, -9.0, 90.0, 0.3)
 	get_tree().create_timer(3.0).timeout.connect(p.queue_free)
 
 

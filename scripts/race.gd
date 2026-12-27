@@ -541,7 +541,7 @@ func _blow_up(at: Vector3, going: Vector3, size: float, dust: Color, watched: bo
 		Sfx.play(sound, 1.0, 0.0)
 		_slow_motion(0.22, 0.55)
 	else:
-		Sfx.play_at(sound, at, 1.0, 0.0, 40.0)
+		Sfx.play_at(sound, at, 1.0, 1.0, 55.0)
 
 
 var _slowmo: Tween

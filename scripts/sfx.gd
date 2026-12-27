@@ -23,8 +23,9 @@ const GENERATORS := {
 	"landing": ["suspension_thud", "", 1.0],
 	"landing_rig": ["suspension_thud", "War rig", 2.0],
 	"landing_bike": ["suspension_thud", "Bike", 0.0],
-	"explosion": ["explosion", "", 2.0],
-	"wreck": ["explosion", "Ship destroyed", 5.0],
+	"explosion": ["fuel_blast", "", 19.0],      # the loudest thing in the game, and meant to be
+	"wreck": ["fuel_blast", "Tanker", 20.0],
+	"firework": ["explosion", "", 2.0],
 	"debris": ["debris", "Scrap metal", -1.0],
 	"debris_hit": ["impact", "Glancing", -7.0],
 	"wheel_bounce": ["suspension_thud", "Bike", -5.0],
@@ -44,6 +45,12 @@ const RATE := 44100
 ## Most effect players alive at once. Past this, other vehicles' positional sounds are dropped;
 ## the player's own always play.
 @export var max_voices := 36
+
+## These go to the Blast bus, which pushes engines and music down while it sounds, and always
+## play, however many effects are alive.
+const BLASTS := ["explosion", "wreck"]
+## A library from before `fuel_blast` still gets a bang.
+const OLDER := {"explosion": ["explosion", "", 14.0], "wreck": ["explosion", "Ship destroyed", 16.0]}
 
 var _streams := {}
 var _levels := {}   # name -> dB trim for generator streams
@@ -89,6 +96,9 @@ func _make_generator(name: String) -> AudioStream:
 	var spec: Array = GENERATORS[name]
 	var source: String = spec[0]
 	var gen = ClassDB.class_call_static("SoundGenerator", "from_file" if source.begins_with("res://") else "create", source)
+	if (gen == null or gen.get_error() != "") and OLDER.has(name):
+		spec = OLDER[name]
+		gen = ClassDB.class_call_static("SoundGenerator", "create", spec[0])
 	if gen == null or gen.get_error() != "":
 		push_warning("Sfx: generator '%s' unavailable: %s" % [source, gen.get_error() if gen else "null"])
 		return null
@@ -116,7 +126,7 @@ func play(name: String, pitch := 1.0, db := 0.0, power := 1.0) -> void:
 	_shape(name, stream, power, 0.0)
 	db += _levels.get(name, 0.0)
 	var p := AudioStreamPlayer.new()
-	p.bus = &"SFX"
+	p.bus = _bus_for(name)
 	p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM  # synthesised streams can't be browser samples
 	p.stream = stream
 	p.pitch_scale = pitch
@@ -129,7 +139,7 @@ func play(name: String, pitch := 1.0, db := 0.0, power := 1.0) -> void:
 
 ## Positional, in the 3D world. `unit_size` is the distance at which falloff starts.
 func play_at(name: String, position: Vector3, pitch := 1.0, db := 0.0, unit_size := 12.0, power := 1.0, own := false) -> void:
-	if get_child_count() >= max_voices:
+	if get_child_count() >= max_voices and name not in BLASTS:
 		return
 	var stream := _stream_for(name)
 	if stream == null:
@@ -140,7 +150,7 @@ func play_at(name: String, position: Vector3, pitch := 1.0, db := 0.0, unit_size
 	_shape(name, stream, power, far)
 	db += _levels.get(name, 0.0) + (0.0 if own else others_db)
 	var p := AudioStreamPlayer3D.new()
-	p.bus = &"SFX"
+	p.bus = _bus_for(name)
 	p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM  # synthesised streams can't be browser samples
 	p.stream = stream
 	p.pitch_scale = pitch
@@ -154,6 +164,10 @@ func play_at(name: String, position: Vector3, pitch := 1.0, db := 0.0, unit_size
 	p.global_position = position
 	p.play()
 	_expire(p, stream)
+
+
+func _bus_for(name: String) -> StringName:
+	return &"Blast" if name in BLASTS and AudioServer.get_bus_index(&"Blast") >= 0 else &"SFX"
 
 
 ## Safety net: players free themselves on `finished`; if a stream never ends, its player is
@@ -183,7 +197,7 @@ func _generate(name: String) -> AudioStreamWAV:
 			return _chime([659.3, 880.0, 1318.5, 1760.0], 0.18, 0.45)
 		"boost":
 			return _whoosh()
-		"wall_hit", "landing", "landing_rig", "landing_bike", "explosion", "wreck", "rollover", "rock_hit", "car_tbone":
+		"wall_hit", "landing", "landing_rig", "landing_bike", "explosion", "wreck", "firework", "rollover", "rock_hit", "car_tbone":
 			return _impact()
 		"car_hit", "debris", "pebble", "debris_hit", "wheel_bounce", "body_thud", "body_slam":
 			return _clank()
