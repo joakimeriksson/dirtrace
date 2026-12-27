@@ -1,5 +1,5 @@
 """BONESHAKER: a big-single motocross bike. Plastics in the racer's colour with white number
-plates, gold upside-down forks, wire wheels on knobbly tyres, a high four-stroke silencer, a
+plates, gold upside-down forks, laced wheels on round-section knobbly tyres, a high four-stroke silencer, a
 chain you can see, and a rider in motocross kit. Number 44.
 
     blender -b -P tools/blender/build_bike.py -- models/vehicles/bike.glb
@@ -35,9 +35,7 @@ for s in (-1, 1):
     body.append(cyl(f"peg{s}", 0.025, 0.14, (s * 0.2, -0.12, 0.42), "dark", rot=(0, math.pi / 2, 0), verts=8))
 body.append(bent_tube("chain_top", [(-0.13, 0.1, 0.44), (-0.13, RY, R + 0.1)], 0.012, "dark", res=0))
 body.append(bent_tube("chain_bot", [(-0.13, 0.1, 0.36), (-0.13, RY, R - 0.1)], 0.012, "dark", res=0))
-body.append(orient(cyl("sprocket_r", 0.1, 0.008, (0, 0, 0), "gunmetal", verts=24, bev=0), (-0.13, RY, R), (1, 0, 0)))
 body.append(orient(cyl("sprocket_f", 0.05, 0.015, (0, 0, 0), "dark", verts=12, bev=0), (-0.13, 0.1, 0.4), (1, 0, 0)))
-body.append(orient(cyl("disc_r", 0.11, 0.008, (0, 0, 0), "chrome", verts=20, bev=0), (0.13, RY, R), (1, 0, 0)))
 body += coilover("shock", (0, -0.2, 0.86), (0, -0.4, 0.46), r=0.05, turns=7)
 
 # Engine: a finned four-stroke single, crankcase covers, a high-mounted silencer.
@@ -94,7 +92,6 @@ for s in (-1, 1):
     steer.append(tube(f"stanchion{s}", top.lerp(bottom, 0.45), bottom, 0.03, "chrome", verts=12))
     steer.append(box(f"guard{s}", (0.03, 0.08, 0.26), top.lerp(bottom, 0.78) + Vector((s * 0.02, 0.03, 0)), "white", rot=(-RAKE, 0, 0), bev=0.01))
     steer.append(orient(cyl(f"axle_nut{s}", 0.04, 0.05, (0, 0, 0), "alloy", verts=10, bev=0.005), bottom + Vector((s * 0.02, 0, 0)), (s, 0, 0)))
-steer.append(orient(cyl("disc_f", 0.13, 0.008, (0, 0, 0), "chrome", verts=24, bev=0), (-0.06, FY, R), (1, 0, 0)))
 steer.append(box("caliper", (0.04, 0.1, 0.12), (-0.075, FY - 0.08, R + 0.1), "gold", bev=0.015))
 steer.append(box("triple_top", (0.28, 0.1, 0.04), HEAD + axis * 0.12, "gold", rot=(-RAKE, 0, 0), bev=0.012))
 steer.append(box("triple_bot", (0.28, 0.1, 0.05), HEAD - axis * 0.06, "gold", rot=(-RAKE, 0, 0), bev=0.012))
@@ -129,7 +126,7 @@ build_rider(hip=(0, -0.38, 1.12), chest=(0, -0.08, 1.48), neck=(0, 0.0, 1.6),
 
 join("body", body)
 join_parts()
-tyre_wheel("wheel_f", (0, FY, R), R, 0.16, tread="mx", lugs=20, rim="wire", rim_role="black", spokes=28, rim_ratio=0.74, beadlock=None, outward=0, hub_role="alloy")
-tyre_wheel("wheel_r", (0, RY, R), R, 0.2, tread="mx", lugs=20, rim="wire", rim_role="black", spokes=28, rim_ratio=0.7, beadlock=None, outward=0, hub_role="alloy")
+moto_wheel("wheel_f", (0, FY, R), R, 0.108, rim_r=0.274, rows=38, knob=0.015, disc=-0.058, disc_r=0.125)
+moto_wheel("wheel_r", (0, RY, R), R, 0.134, rim_r=0.25, rows=36, knob=0.018, rear=True, disc=0.062, disc_r=0.11, sprocket=-0.13)
 exhaust("fx_exhaust", (0.18, -0.782, 0.962), (0, -0.88, 0.47), 0.06)
 export(os.path.abspath(out))

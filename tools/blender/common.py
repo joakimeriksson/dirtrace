@@ -608,14 +608,14 @@ def tyre_wheel(name, center, radius, width, tread="block", lugs=24, rim="spoke",
                spokes=6, rim_ratio=0.6, beadlock="gunmetal", dish=0.22, outward=None, parent=None,
                hub_role="chrome", bolt_count=16):
     """An off-road wheel as one object with its origin at the hub, axle along X: a bulging
-    carcass with a moulded tread (`block`, `mx` knobbly, `ag` tractor chevrons, `mt` big mud
-    blocks), and a rim (`spoke` cast, `steel` dished with holes, `wire` motocross) with an
+    carcass with a moulded tread (`block`, `ag` tractor chevrons, `mt` big mud
+    blocks), and a rim (`spoke` cast, `steel` dished with holes) with an
     optional beadlock ring. The outer radius is 1.065 x `radius`, the size the old wheels had
     and the physics reads off the mesh. Only the outward face is detailed (both on bikes and
     spares: pass outward=0)."""
     M = _Multi()
     R_out = radius * 1.065
-    h = radius * {"ag": 0.12, "mt": 0.09, "mx": 0.085}.get(tread, 0.075)
+    h = radius * {"ag": 0.12, "mt": 0.09}.get(tread, 0.075)
     rc = R_out - h
     hw = width / 2
     r_in = radius * rim_ratio
@@ -649,10 +649,6 @@ def tyre_wheel(name, center, radius, width, tread="block", lugs=24, rim="spoke",
             for s in (-1, 1):
                 ao = a + (p / 2 if s > 0 else 0)
                 blk(s * hw * 0.02, s * hw * 1.03, ao, ao + p * 0.34, sink, R_out, skew=p * 0.9, shrink=0.06)
-        elif tread == "mx":
-            blk(-hw * 0.22, hw * 0.22, a, a + p * 0.42, sink, R_out)
-            for s in (-1, 1):
-                blk(s * hw * 0.4, s * hw * 0.98, a + p * 0.5, a + p * 0.9, sink - radius * 0.03, R_out * 0.995)
         elif tread == "mt":
             for s in (-1, 1):
                 ao = a + (p / 2 if s > 0 else 0)
@@ -678,8 +674,7 @@ def tyre_wheel(name, center, radius, width, tread="block", lugs=24, rim="spoke",
             for b in range(bolt_count):
                 _bolt(M["chrome"], s * hw * 0.96, r_in * 0.96, 2 * math.pi * (b + 0.5) / bolt_count, r_in * 0.035, 0.02, s)
         # Brake disc behind the face (dark, so the spokes read against it).
-        if rim != "wire":
-            _lathe(M["dark"], [(xf - s * 0.04, r_in * 0.86), (xf - s * 0.04, r_in * 0.25)], 24)
+        _lathe(M["dark"], [(xf - s * 0.04, r_in * 0.86), (xf - s * 0.04, r_in * 0.25)], 24)
         # Face.
         if rim == "spoke":
             for k in range(spokes):
@@ -698,30 +693,133 @@ def tyre_wheel(name, center, radius, width, tread="block", lugs=24, rim="spoke",
                 ang = 2 * math.pi * (k + 0.5) / spokes
                 Mh = Matrix.Rotation(ang, 4, "X") @ Matrix.Translation((xf + s * 0.008, 0, r_in * 0.66)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
                 bmesh.ops.create_cone(M["dark"], cap_ends=True, segments=10, radius1=r_in * 0.1, radius2=r_in * 0.1, depth=0.01, matrix=Mh)
-        elif rim == "wire":
-            n = spokes
-            for k in range(n):
-                ang = 2 * math.pi * k / n
-                hx = s * hw * 0.3 * (1 if k % 2 else 0.5)
-                a = Vector((hx, r_in * 0.14 * math.cos(ang + 0.4 * (1 if k % 2 else -1)), r_in * 0.14 * math.sin(ang + 0.4 * (1 if k % 2 else -1))))
-                b = Vector((s * hw * 0.2, r_in * 0.95 * math.cos(ang), r_in * 0.95 * math.sin(ang)))
-                d = b - a
-                Ms = Matrix.Translation((a + b) / 2) @ d.to_track_quat("Z", "Y").to_matrix().to_4x4()
-                bmesh.ops.create_cone(M["chrome"], cap_ends=False, segments=4, radius1=0.004, radius2=0.004, depth=d.length, matrix=Ms)
         # Hub: a boss, a cap and lug nuts.
-        hub_x = xf + s * (0.0 if rim == "wire" else 0.015)
+        hub_x = xf + s * 0.015
         Mh = Matrix.Translation((hub_x, 0, 0)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
-        bmesh.ops.create_cone(M[hub_role], cap_ends=True, segments=16, radius1=r_in * 0.3, radius2=r_in * 0.22, depth=0.05 if rim != "wire" else hw * 0.9, matrix=Mh)
+        bmesh.ops.create_cone(M[hub_role], cap_ends=True, segments=16, radius1=r_in * 0.3, radius2=r_in * 0.22, depth=0.05, matrix=Mh)
         Mc = Matrix.Translation((hub_x + s * 0.035, 0, 0)) @ Matrix.Rotation(math.pi / 2 * s, 4, "Y")
         bmesh.ops.create_cone(M["chrome"], cap_ends=True, segments=12, radius1=r_in * 0.13, radius2=r_in * 0.04, depth=0.03, matrix=Mc)
-        if rim != "wire":
-            for k in range(5):
-                _bolt(M["chrome"], hub_x + s * 0.02, r_in * 0.2, 2 * math.pi * k / 5 + 0.3, r_in * 0.035, 0.025, s)
+        for k in range(5):
+            _bolt(M["chrome"], hub_x + s * 0.02, r_in * 0.2, 2 * math.pi * k / 5 + 0.3, r_in * 0.035, 0.025, s)
     parts = M.objects(name, smooth={"rubber": 34, rim_role: 40})
     w = join(name, parts)
     w.location = center
     if parent is not None:
         w.parent = parent
+    return w
+
+
+def moto_wheel(name, center, radius, width, rim_r, rows=36, knob=0.016, rear=False, disc=None, disc_r=0.12, sprocket=None):
+    """A motocross wheel, axle along X, origin at the hub: a casing with a round section, knobs
+    standing square to that curve from the crown over the shoulders, a rim laced with crossed
+    spokes and, at x = `disc`, a drilled wave brake disc. The outer radius is 1.065 x `radius`,
+    as for `tyre_wheel`."""
+    import random
+    rnd = random.Random(name)
+    M = _Multi()
+    R_out = radius * 1.065
+    rc = R_out - knob
+    hw, hh = width / 2, (rc - rim_r) / 2
+    rm = rim_r + hh
+
+    def skin(th, up=0.0):
+        """The casing's surface at `th` radians from the crown, `up` metres out along its normal."""
+        n = Vector((math.sin(th) / hw, math.cos(th) / hh)).normalized()
+        return (hw * math.sin(th) + n.x * up, rm + hh * math.cos(th) + n.y * up)
+
+    # Casing, with two moulded ribs on each sidewall.
+    prof = []
+    for k in range(-30, 31):
+        th = math.radians(k * 5)
+        prof.append(skin(th, 0.0022 if abs(k) in (19, 25) else 0.0))
+    _lathe(M["rubber"], prof, 96)
+
+    # Knobs: (from, to) degrees off the crown; the rows alternate. Rear tyres have wider ones.
+    pitch = 2 * math.pi / rows
+    if rear:
+        pattern = [[(2, 25), (-25, -2), (52, 73), (-73, -52)], [(-13, 13), (27, 47), (-47, -27)]]
+    else:
+        pattern = [[(3, 23), (-23, -3), (54, 74), (-74, -54)], [(-11, 11), (29, 49), (-49, -29)]]
+    for i in range(rows):
+        for (t0, t1) in pattern[i % 2]:
+            t0, t1 = math.radians(t0), math.radians(t1)
+            tm, am = (t0 + t1) / 2, pitch * i
+            shoulder = abs(tm) > 0.8
+            half = pitch * (0.27 if shoulder else 0.235)
+            top = knob * (0.8 if shoulder else 1.0) - rnd.uniform(0, knob * 0.1)
+            pts = []
+            # Flared foot, straight wall, worn (rounded) top edge.
+            for (up, k) in ((-0.004, 1.12), (top * 0.8, 0.92), (top, 0.76)):
+                for (t, a) in ((t0, -half), (t1, -half), (t1, half), (t0, half)):
+                    x, r = skin(tm + (t - tm) * k, up)
+                    pts.append(_ring_pt(x, r, am + a * k))
+            _hull(M["rubber"], pts)
+    # The physics reads the radius off the mesh: one knob always reaches it.
+    _hull(M["rubber"], [_ring_pt(x, r, a) for x in (-0.004, 0.004) for a in (-0.02, 0.02) for r in (rc, R_out)])
+
+    # Rim: flanges that hold the bead and a drop centre.
+    rw = hw * 0.66
+    _lathe(M["black"], [(-rw * 0.9, rim_r + 0.012), (-rw, rim_r + 0.012), (-rw, rim_r - 0.008), (-rw * 0.6, rim_r - 0.014),
+                        (-rw * 0.4, rim_r - 0.024), (rw * 0.4, rim_r - 0.024), (rw * 0.6, rim_r - 0.014), (rw, rim_r - 0.008),
+                        (rw, rim_r + 0.012), (rw * 0.9, rim_r + 0.012)], 72)
+
+    # Hub: a waisted barrel between two spoke flanges, and the axle.
+    hx, fr = 0.042, 0.036
+    _lathe(M["alloy"], [(-hx - 0.012, 0.0), (-hx - 0.012, 0.024), (-hx - 0.004, 0.026), (-hx - 0.004, fr), (-hx + 0.004, fr), (-hx + 0.01, 0.022),
+                        (hx - 0.01, 0.022), (hx - 0.004, fr), (hx + 0.004, fr), (hx + 0.004, 0.026), (hx + 0.012, 0.024), (hx + 0.012, 0.0)], 24)
+
+    # 36 spokes, crossed, from alternate flanges to nipples in the drop centre.
+    n = 36
+    for k in range(n):
+        s = 1 if k % 2 else -1
+        ang = 2 * math.pi * k / n
+        cross = 1.05 * (1 if (k // 2) % 2 else -1)
+        a = Vector(_ring_pt(s * hx, fr * 0.88, ang + cross))
+        b = Vector(_ring_pt(s * rw * 0.18, rim_r - 0.024, ang))
+        d = b - a
+        q = d.to_track_quat("Z", "Y").to_matrix().to_4x4()
+        bmesh.ops.create_cone(M["chrome"], cap_ends=False, segments=5, radius1=0.0021, radius2=0.0021, depth=d.length, matrix=Matrix.Translation((a + b) / 2) @ q)
+        bmesh.ops.create_cone(M["chrome"], cap_ends=True, segments=6, radius1=0.0036, radius2=0.0036, depth=0.016, matrix=Matrix.Translation(b - d.normalized() * 0.006) @ q)
+
+    if disc is not None:
+        # A wave disc: scalloped edge, a gap between the arms, dark drillings.
+        bm, m, t = M["chrome"], 72, 0.002
+        ring = []
+        for k in range(m):
+            a = 2 * math.pi * k / m
+            ro = disc_r * (1 + 0.028 * math.cos(a * 9))
+            ri = disc_r * (0.72 + 0.03 * math.cos(a * 9 + 0.6))
+            ring.append([bm.verts.new(_ring_pt(disc + x, r, a)) for (x, r) in ((-t, ri), (-t, ro), (t, ro), (t, ri))])
+        for k in range(m):
+            p, q = ring[k], ring[(k + 1) % m]
+            for j in range(4):
+                bm.faces.new((p[j], p[(j + 1) % 4], q[(j + 1) % 4], q[j]))
+        for k in range(6):
+            a = 2 * math.pi * k / 6
+            _hull(bm, [_ring_pt(disc + x, r, a + g * w / r) for x in (-t, t) for (r, w) in ((0.02, 0.012), (disc_r * 0.76, 0.006)) for g in (-1, 1)])
+        for k in range(27):
+            a = 2 * math.pi * k / 27
+            r = disc_r * (0.8, 0.87, 0.94)[k % 3]
+            Mh = Matrix.Translation(_ring_pt(disc, r, a)) @ Matrix.Rotation(math.pi / 2, 4, "Y")
+            bmesh.ops.create_cone(M["black"], cap_ends=True, segments=7, radius1=0.0042, radius2=0.0042, depth=t * 2 + 0.0012, matrix=Mh)
+
+    if sprocket is not None:
+        # The chain sprocket: 48 teeth, open between its arms, on a carrier from the hub.
+        bm, t, ring = M["gunmetal"], 0.003, []
+        for k in range(96):
+            a = 2 * math.pi * k / 96
+            ring.append([bm.verts.new(_ring_pt(sprocket + x, r, a)) for (x, r) in ((-t, 0.078), (-t, 0.104 if k % 2 else 0.097), (t, 0.104 if k % 2 else 0.097), (t, 0.078))])
+        for k in range(96):
+            p, q = ring[k], ring[(k + 1) % 96]
+            for j in range(4):
+                bm.faces.new((p[j], p[(j + 1) % 4], q[(j + 1) % 4], q[j]))
+        for k in range(6):
+            a = 2 * math.pi * k / 6
+            _hull(bm, [_ring_pt(sprocket + x, r, a + g * w / r) for x in (-t, t) for (r, w) in ((0.02, 0.014), (0.082, 0.009)) for g in (-1, 1)])
+        _lathe(bm, [(sprocket - t * 2, 0.0), (sprocket - t * 2, 0.026), (-hx, 0.026)], 20)
+
+    w = join(name, M.objects(name, smooth={"rubber": 30, "black": 40, "alloy": 40}))
+    w.location = center
     return w
 
 
