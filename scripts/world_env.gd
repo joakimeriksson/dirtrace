@@ -95,6 +95,8 @@ static func build(parent: Node, look: Dictionary = {}) -> void:
 static func apply_shadows(sun: DirectionalLight3D, level: int) -> void:
 	sun.shadow_enabled = level > 0
 	sun.shadow_blur = 1.2
+	sun.shadow_bias = 0.04          # tight, or a wheel's shadow starts beside it and it seems to float
+	sun.shadow_normal_bias = 0.8
 	if level >= 2:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		sun.directional_shadow_max_distance = 450.0
