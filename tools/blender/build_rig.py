@@ -41,8 +41,8 @@ for sy in (FY, RY):
     body.append(ball(f"diff{sy}", 0.22, (0.1, sy, R), "gunmetal", scale=(1.0, 0.9, 0.9)))
     for s in (-1, 1):
         body.append(box(f"leaf{s}{sy}", (0.1, 1.2, 0.1), (s * 0.55, sy, R + 0.16), "black", bev=0.015))
-        body += coilover(f"damper{s}{sy}", (s * 0.72, sy + 0.25, 1.05), (s * 0.78, sy + 0.18, R + 0.05), r=0.07, turns=6)
-        body += coilover(f"damper_b{s}{sy}", (s * 0.72, sy - 0.25, 1.05), (s * 0.78, sy - 0.18, R + 0.05), r=0.07, turns=6)
+        body += coilover(f"damper{s}{sy}", (s * 0.67, sy + 0.25, 1.05), (s * 0.7, sy + 0.18, R + 0.05), r=0.07, turns=6)
+        body += coilover(f"damper_b{s}{sy}", (s * 0.67, sy - 0.25, 1.05), (s * 0.7, sy - 0.18, R + 0.05), r=0.07, turns=6)
 
 # Cab: the lower body in the racer's colour, a glass house with a big raked windscreen, a white
 # roof and pillars, a white back wall.
@@ -56,11 +56,11 @@ def side_at(y, z):
 
 cab_side = {}
 for s in (-1, 1):
-    cab_side[s] = flank(f"cab{s}", s, [(y, 1.05) for y in (CAB_B, 0.2, 0.8, CAB_F)], lambda y: BELT, side_at)
+    cab_side[s] = flank(f"cab{s}", s, [(CAB_B, 1.05), (0.2, 1.05), (0.8, 1.05), (CAB_F - 0.34, 1.06), (CAB_F - 0.17, 1.2), (CAB_F, 1.44)], lambda y: BELT, side_at)
     body.append(cab_side[s])
-    body.append(box(f"door_card{s}", (0.05, CAB_F - CAB_B, 0.76), (s * 0.95, (CAB_F + CAB_B) / 2, 1.47), "black", bev=0.02))
+    body.append(box(f"door_card{s}", (0.05, CAB_F - CAB_B - 0.36, 0.76), (s * 0.95, (CAB_F + CAB_B) / 2 - 0.18, 1.47), "black", bev=0.02))
     body.append(seam(f"belt{s}", [(s * 1.0, y, BELT) for y in (CAB_F, 0.8, 0.2, CAB_B)], 0.015))
-body.append(box("cab_floor", (1.9, CAB_F - CAB_B, 0.08), (0, (CAB_F + CAB_B) / 2, 1.1), "plastic", bev=0.01))
+body.append(box("cab_floor", (1.9, CAB_F - CAB_B - 0.36, 0.08), (0, (CAB_F + CAB_B) / 2 - 0.18, 1.1), "plastic", bev=0.01))
 body.append(box("cab_back", (2.0, 0.06, 0.8), (0, CAB_B + 0.02, 1.47), "paint", bev=0.02))
 body.append(skin("dash", [oval(y, zb, zt, 0.92, 0.9, 5) for y, zb, zt in ((1.3, 1.5, 1.86), (1.12, 1.52, 1.93), (1.0, 1.6, 1.88))], "black"))
 for x in (-0.5, 0.5):
@@ -132,7 +132,7 @@ def hood_side(y, z):
 
 
 for s in (-1, 1):
-    hs = flank(f"hood_side{s}", s, [(CAB_F - 0.02, 1.02), (1.6, 1.03)] + [(y, z) for (y, z) in arch(FY, R + 0.13, (-20, 0, 20, 40, 60))] + [(2.66, 1.02), (HOOD_F, 1.02)], hood_top, hood_side)
+    hs = flank(f"hood_side{s}", s, [(CAB_F - 0.02, 1.38), (1.43, 1.4)] + [(y, z) for (y, z) in arch(FY, R + 0.26, (-20, 0, 20, 40, 60))] + [(2.66, 1.02), (HOOD_F, 1.02)], hood_top, hood_side)
     body.append(hs)
     for k in range(5):   # louvres
         body.append(sheet(f"louvre{s}{k}", [[(s * (hood_side(1.7, 1.5) + d), y, 1.5 + k * 0.045 + dz) for d, dz in ((0.0, 0.018), (0.018, 0.0), (0.0, -0.012))] for y in (1.5, 1.52, 1.9, 1.92)], "black", t=0.003, nu=2, nv=2))
@@ -178,9 +178,9 @@ part("bumper", text("front_plate_num", NUM, (0, BY + 0.182, 0.92), 0.12, (0, 1, 
 for (sx, sy) in ((-1, FY), (1, FY), (-1, RY), (1, RY)):
     tag = f"{sx}{sy}"
     x = sx * (1.2 if sy > 0 else 1.25)
-    part(f"fender{tag}", arch_fender(f"fender{tag}", sx, abs(x) - 0.27, abs(x) + 0.27, sy, R, R + 0.15, -66, 62, "plastic", drop=0.07, t=0.014, crown=0.025, sweep=0.05))
+    part(f"fender{tag}", arch_fender(f"fender{tag}", sx, abs(x) - 0.27, abs(x) + 0.27, sy, R, R + 0.26, -60, 56, "plastic", drop=0.07, t=0.014, crown=0.025, sweep=0.05))
     for a in (-35, 35):
-        part(f"fender{tag}", tube(f"fender_stay{tag}{a}", (sx * 0.6, sy + 0.4 * math.sin(math.radians(a)), 1.0), (x, sy + (R + 0.14) * math.sin(math.radians(a)), R + (R + 0.14) * math.cos(math.radians(a))), 0.022, "black"))
+        part(f"fender{tag}", tube(f"fender_stay{tag}{a}", (sx * 0.6, sy + 0.4 * math.sin(math.radians(a)), 1.3), (x, sy + (R + 0.25) * math.sin(math.radians(a)), R + (R + 0.25) * math.cos(math.radians(a))), 0.022, "black"))
     flap_y = sy - R - 0.24
     part(f"fender{tag}", box(f"flap{tag}", (0.46, 0.03, 0.36), (x, flap_y, 0.6), "black", bev=0))
     part(f"fender{tag}", text(f"flap_text{tag}", "BRUSVERK", (x, flap_y - (0.017 if sy < 0 else -0.017), 0.68), 0.07, (0, -1 if sy < 0 else 1, 0), role="white", width=0.4))
@@ -208,15 +208,15 @@ part("spare", tube("spare_top", (-0.28, CAB_B - 0.45, 2.3), (0.28, CAB_B - 0.45,
 
 # Flatbed: a deck with low sides and a rail, drums and a toolbox strapped down.
 bed_y = -1.95
-body.append(box("bed", (2.24, 2.1, 0.12), (0, bed_y, 1.36), "gunmetal", bev=0.02))
+body.append(box("bed", (1.92, 2.1, 0.12), (0, bed_y, 1.36), "gunmetal", bev=0.02))
 for s in (-1, 1):
     side = "l" if s < 0 else "r"
-    part(f"bedwall_{side}", box(f"bedwall{s}", (0.05, 2.06, 0.3), (s * 1.1, bed_y, 1.55), "paint", bev=0.01))
-    part(f"bedwall_{side}", box(f"bedwall_band{s}", (0.055, 2.06, 0.06), (s * 1.102, bed_y, 1.5), "accent", bev=0.004))
-    part(f"bedwall_{side}", text(f"bed_brand{s}", "KESTREL OIL", (s * 1.128, bed_y, 1.6), 0.11, (s, 0, 0), role="white", width=1.0))
-    part(f"bedwall_{side}", tube(f"bed_rail{s}", (s * 1.08, bed_y + 1.0, 1.85), (s * 1.08, bed_y - 1.0, 1.85), 0.03, "black"))
+    part(f"bedwall_{side}", box(f"bedwall{s}", (0.05, 2.06, 0.3), (s * 0.94, bed_y, 1.55), "paint", bev=0.01))
+    part(f"bedwall_{side}", box(f"bedwall_band{s}", (0.055, 2.06, 0.06), (s * 0.942, bed_y, 1.5), "accent", bev=0.004))
+    part(f"bedwall_{side}", text(f"bed_brand{s}", "KESTREL OIL", (s * 0.968, bed_y, 1.6), 0.11, (s, 0, 0), role="white", width=1.0))
+    part(f"bedwall_{side}", tube(f"bed_rail{s}", (s * 0.92, bed_y + 1.0, 1.85), (s * 0.92, bed_y - 1.0, 1.85), 0.03, "black"))
     for k in range(3):
-        part(f"bedwall_{side}", tube(f"bed_post{s}{k}", (s * 1.08, bed_y + 0.95 - k * 0.95, 1.6), (s * 1.08, bed_y + 0.95 - k * 0.95, 1.85), 0.025, "black"))
+        part(f"bedwall_{side}", tube(f"bed_post{s}{k}", (s * 0.92, bed_y + 0.95 - k * 0.95, 1.6), (s * 0.92, bed_y + 0.95 - k * 0.95, 1.85), 0.025, "black"))
 for k, (x, y, role) in enumerate(((-0.55, bed_y + 0.6, "accent"), (0.05, bed_y + 0.6, "white"), (-0.55, bed_y + 0.0, "accent"), (0.62, bed_y + 0.55, "accent"))):
     drum = [(0.0, 0.272), (0.02, 0.284), (0.05, 0.28), (0.26, 0.28), (0.285, 0.293), (0.31, 0.28), (0.55, 0.28), (0.575, 0.293), (0.6, 0.28), (0.81, 0.28), (0.84, 0.284), (0.86, 0.272), (0.855, 0.262), (0.845, 0.26), (0.845, 0.0)]
     import bmesh as _bm
@@ -234,7 +234,7 @@ for y in (bed_y + 0.6, bed_y + 0.0):
     body.append(box(f"strap{y}", (1.6, 0.05, 0.02), (0, y, 2.3), "black", bev=0))
 
 # Rear: a bumper bar with lamps, a plate, the stop-light bar.
-part("tailgate", box("tailgate", (2.2, 0.05, 0.4), (0, bed_y - 1.06, 1.58), "paint", bev=0.01))
+part("tailgate", box("tailgate", (1.88, 0.05, 0.4), (0, bed_y - 1.06, 1.58), "paint", bev=0.01))
 for x in (-1.0, -0.6, 0.0, 0.6, 1.0):
     part("tailgate", box(f"gate_rib{x}", (0.06, 0.03, 0.36), (x, bed_y - 1.03, 1.58), "paint", bev=0.008))
 part("tailgate", text("tailgate_name", "DUNE HAULER", (0, bed_y - 1.088, 1.6), 0.18, (0, -1, 0), role="white", width=1.6))

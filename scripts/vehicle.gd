@@ -925,6 +925,33 @@ func _sway(delta: float) -> Transform3D:
 	return s if s.is_finite() else Transform3D.IDENTITY
 
 
+## Out of room: a wheel that has come up as far as its mudguard allows carries the body with it,
+## as on a bump stop. The lift each corner needs, made into a heave, a roll and a pitch. Only the
+## model moves; the wheels stay on the ground and the driving is untouched.
+func _carried(sway: Transform3D) -> Transform3D:
+	var into := sway.affine_inverse()
+	var mid := Vector3.ZERO
+	for w in wheels:
+		mid += w.mount / wheels.size()
+	var heave := 0.0
+	var roll := 0.0
+	var pitch := 0.0
+	var twist := 0.0
+	for w in wheels:
+		var up: float = (into * (w.mount - Vector3.UP * w.length)).y - (w.mount.y - def.rest + _static_comp)
+		var need := maxf(0.0, up - (def.wheel_up.x if w.steer else def.wheel_up.y)) / wheels.size()
+		var x: float = w.mount.x - mid.x
+		var z: float = w.mount.z - mid.z
+		heave += need
+		roll += need / x
+		pitch -= need / z
+		twist += need * signf(x * z)
+	if heave == 0.0:
+		return Transform3D.IDENTITY
+	var turn := Basis(Vector3.BACK, atan(roll)) * Basis(Vector3.RIGHT, atan(pitch))
+	return Transform3D(turn, mid - turn * mid + Vector3.UP * (heave + absf(twist)))
+
+
 static func _swing(x: Vector2, target: float, k: float, d: float, delta: float) -> Vector2:
 	x.y += (k * (target - x.x) - d * x.y) * delta
 	x.x += x.y * delta
@@ -948,6 +975,8 @@ func _update_wheel_visuals(delta: float) -> void:
 		# Handlebars and fork turn about their own (raked) axis.
 		_steer_node.transform = _steer_base * Transform3D(Basis(Vector3.UP, -_steer * 0.8), Vector3.ZERO)
 	var sway := _sway(delta)
+	if def.has("wheel_up"):
+		sway = _carried(sway) * sway
 	var unsway := sway.affine_inverse()
 	_visual.transform = _visual_base * sway
 	var inv := _visual_base.affine_inverse()

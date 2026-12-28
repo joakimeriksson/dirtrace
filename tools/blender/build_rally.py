@@ -25,7 +25,7 @@ NUM = "23"
 body = []
 
 
-def arch(axle, rf=0.47):
+def arch(axle, rf=0.535):
     """Stations round a wheel arch: the body's underside follows a circle over the tyre."""
     return [(axle + rf * math.sin(math.radians(a)), R + rf * math.cos(math.radians(a))) for a in (-78, -50, -22, 0, 22, 50, 78)]
 
@@ -33,7 +33,7 @@ def arch(axle, rf=0.47):
 # Body: one shell from tail to nose; its underside rises over the wheels (the arch cut-outs).
 W = 0.86      # half-width at the sills
 WAIST = 1.0   # belt line
-under = [(-2.02, 0.42), (-1.8, 0.33)] + arch(RY) + [(-0.68, 0.3), (0.78, 0.3)] + arch(FY) + [(1.8, 0.34), (2.06, 0.42)]
+under = [(-2.02, 0.42), (-1.81, 0.33)] + arch(RY) + [(-0.66, 0.3), (0.75, 0.3)] + arch(FY) + [(1.85, 0.34), (2.06, 0.42)]
 
 
 def top_at(y):
@@ -82,8 +82,8 @@ body.append(seam("bonnet_line_f", [(x * 0.74, 2.02 - 0.03 * abs(x) ** 3, top_at(
 for s in (-1, 1):
     body.append(seam(f"bonnet_line{s}", [(s * 0.76, y, top_at(y) + 0.008) for y in (0.84, 1.2, 1.6, 2.0)], 0.005))
 # Wheel wells, the cabin floor and tub, boxes under the bonnet and boot.
-for name, y0, y1, zt in (("core_f", 0.76, 1.98, 0.86), ("core_r", -1.95, -1.34, 0.9)):
-    body.append(Shell(name, [(y0, 0.62, 0.62, 0.26, zt, 0.05, 0.05), (y1, 0.62, 0.62, 0.26, zt, 0.05, 0.05)], "plastic").obj)
+for name, y0, y1, zt, hw in (("core_f", 0.76, 1.98, 0.86, 0.48), ("core_r", -1.95, -1.34, 0.9, 0.62)):
+    body.append(Shell(name, [(y0, hw, hw, 0.26, zt, 0.05, 0.05), (y1, hw, hw, 0.26, zt, 0.05, 0.05)], "plastic").obj)
 body.append(Shell("tub", [(-1.36, 0.62, 0.62, 0.26, 0.5, 0.05, 0.05), (0.8, 0.62, 0.62, 0.26, 0.5, 0.05, 0.05)], "plastic").obj)
 for s in (-1, 1):
     body.append(box(f"door_card{s}", (0.05, 1.4, 0.62), (s * 0.76, 0.08, 0.64), "black", bev=0.02))
@@ -156,8 +156,8 @@ for s in (-1, 1):
 # Black flared arches with an accent lip, and mud flaps.
 for (sx, sy) in ((-1, FY), (1, FY), (-1, RY), (1, RY)):
     tag = f"{'l' if sx < 0 else 'r'}{'f' if sy > 0 else 'r'}"
-    part(f"flare_{tag}", arch_fender(f"flare{tag}", sx, 0.86, 0.965, sy, R, 0.468, -80, 80, "plastic", drop=0.02, t=0.012, crown=0.012, sweep=0.0))
-    part(f"flare_{tag}", bolts(f"flare_bolts{tag}", [(sx * 0.93, sy + 0.49 * math.sin(math.radians(a)), R + 0.49 * math.cos(math.radians(a))) for a in (-60, -36, -12, 12, 36, 60)], (sx, 0, 0.3), r=0.009, role="alloy"))
+    part(f"flare_{tag}", arch_fender(f"flare{tag}", sx, 0.86, 0.965, sy, R, 0.533, -80, 80, "plastic", drop=0.02, t=0.012, crown=0.012, sweep=0.0))
+    part(f"flare_{tag}", bolts(f"flare_bolts{tag}", [(sx * 0.93, sy + 0.555 * math.sin(math.radians(a)), R + 0.555 * math.cos(math.radians(a))) for a in (-60, -36, -12, 12, 36, 60)], (sx, 0, 0.3), r=0.009, role="alloy"))
     flap_y = sy - R - 0.14
     part(f"mudflap_{tag}", box(f"flap{tag}", (0.26, 0.02, 0.3), (sx * TX, flap_y, 0.3), "black", bev=0))
     part(f"mudflap_{tag}", text(f"flap_text{tag}", "BRUSVERK", (sx * TX, flap_y - 0.012, 0.36), 0.05, (0, -1, 0), role="white", width=0.22))
@@ -204,7 +204,7 @@ body.append(orient(cyl("exhaust_tip", 0.07, 0.16, (0, 0, 0), "chrome", verts=14)
 
 # Struts behind the wheels, coloured springs showing through the arches.
 for (sx, sy) in ((-1, FY), (1, FY), (-1, RY), (1, RY)):
-    body += coilover(f"strut{sx}{sy}", (sx * 0.58, sy, 0.98), (sx * 0.66, sy, 0.42), r=0.055, turns=6)
+    body += coilover(f"strut{sx}{sy}", (sx * 0.53, sy, 0.98), (sx * 0.545, sy, 0.42), r=0.055, turns=6)
 
 join("body", body)
 join_parts()

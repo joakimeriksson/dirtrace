@@ -22,6 +22,7 @@ const BUGGY := {
 		{"name": "wheel_rr", "pos": Vector3(1.0, 0.0, 1.25), "steer": false, "drive": true},
 	],
 	"wheel_radius": 0.42,
+	"wheel_up": Vector2(0.2, 0.11),   ## metres a front and a rear wheel can rise before the body goes with it
 	"rest": 0.6,            ## suspension travel at rest length, metres
 	"spring": 15000.0,      ## N/m per wheel
 	"damper": 1500.0,
@@ -60,6 +61,7 @@ const RIG := {
 		{"name": "wheel_rr", "pos": Vector3(1.25, 0.0, 1.75), "steer": false, "drive": true},
 	],
 	"wheel_radius": 0.62,
+	"wheel_up": Vector2(0.15, 0.14),   ## metres a front and a rear wheel can rise before the body goes with it
 	"rest": 0.65,
 	"spring": 42000.0,
 	"damper": 4800.0,
@@ -158,6 +160,7 @@ const ATV := {
 		{"name": "wheel_rr", "pos": Vector3(0.52, 0.0, 0.6), "steer": false, "drive": true},
 	],
 	"wheel_radius": 0.32,
+	"wheel_up": Vector2(0.11, 0.09),   ## metres a front and a rear wheel can rise before the body goes with it
 	"rest": 0.4,
 	"spring": 9500.0,
 	"damper": 760.0,
@@ -203,6 +206,7 @@ const RALLY := {
 		{"name": "wheel_rr", "pos": Vector3(0.8, 0.0, 1.22), "steer": false, "drive": true},
 	],
 	"wheel_radius": 0.36,
+	"wheel_up": Vector2(0.13, 0.13),   ## metres a front and a rear wheel can rise before the body goes with it
 	"rest": 0.38,
 	"spring": 26000.0,
 	"damper": 2300.0,
@@ -245,6 +249,7 @@ const PLUGGER := {
 		{"name": "wheel_rr", "pos": Vector3(1.22, 0.0, 1.55), "steer": false, "drive": true},
 	],
 	"wheel_radius": 0.82,
+	"wheel_up": Vector2(0.08, 0.11),   ## metres a front and a rear wheel can rise before the body goes with it
 	"rest": 0.75,
 	"spring": 30000.0,
 	"damper": 4600.0,

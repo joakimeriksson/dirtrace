@@ -35,8 +35,8 @@ for s in (-1, 1):
     body.append(tube(f"post_r{s}", (s * 0.22, -0.4, 0.34), (s * 0.18, -0.4, 0.7), 0.025, FRAME))
     # Front A-arms and a coil-over each side.
     for dz in (-0.04, 0.12):
-        body.append(tube(f"wish{s}{dz}", (s * 0.18, FY + 0.12, 0.4 + dz), (s * (FX - 0.1), FY, FR + dz * 0.6), 0.018, FRAME))
-        body.append(tube(f"wish_b{s}{dz}", (s * 0.18, FY - 0.12, 0.4 + dz), (s * (FX - 0.1), FY, FR + dz * 0.6), 0.018, FRAME))
+        body.append(tube(f"wish{s}{dz}", (s * 0.18, FY + 0.12, 0.4 + dz), (s * (FX - 0.14), FY, FR + dz * 0.6), 0.018, FRAME))
+        body.append(tube(f"wish_b{s}{dz}", (s * 0.18, FY - 0.12, 0.4 + dz), (s * (FX - 0.14), FY, FR + dz * 0.6), 0.018, FRAME))
     body += coilover(f"shock_f{s}", (s * 0.17, FY + 0.05, 0.72), (s * 0.36, FY + 0.02, 0.38), r=0.045, turns=6)
 body.append(tube("axle_r", (-RX + 0.12, RY, RR), (RX - 0.12, RY, RR), 0.035, "dark"))
 body.append(box("swingarm", (0.3, 0.6, 0.08), (0, RY + 0.32, 0.36), "alloy", bev=0.015))
@@ -63,7 +63,7 @@ part("nose", nose)
 for s in (-1, 1):
     side = "l" if s < 0 else "r"
     for (cy, r, name, x) in ((FY, FR, "front", FX - 0.02), (RY, RR, "rear", RX - 0.02)):
-        rf = r + 0.11
+        rf = r + 0.17   # room for the wheel to come up
         a0, a1 = (-72, 66) if name == "front" else (-62, 74)
         fender = arch_fender(f"fender_{name}{s}", s, 0.2, x + 0.165, cy, r, rf, a0, a1, "paint", drop=0.045, t=0.006, crown=0.03, sweep=0.07)
         part(f"fender_{name}_{side}", fender)
@@ -88,15 +88,15 @@ for s in (-1, 1):
     sp = sheet(f"sideplate{s}", [[(x + (0 if k else -0.03), y, z) for k, x, z in ((0, 0.2, z1), (1, 0.215, z1 - 0.06), (1, 0.215, z0 + 0.05), (0, 0.205, z0))] for y, z0, z1 in ((-0.1, 0.56, 0.8), (-0.32, 0.58, 0.82), (-0.54, 0.64, 0.82))], "white", t=0.005, mirror=s)
     body.append(sp)
     body.append(on_surface(text(f"side_num{s}", NUM, (s * 0.4, -0.3, 0.7), 0.16, (s, 0, 0), role="black"), sp, 0.002))
-    body.append(box(f"footboard{s}", (0.2, 0.42, 0.03), (s * 0.34, -0.02, 0.37), "alloy", bev=0.006))
+    body.append(box(f"footboard{s}", (0.2, 0.32, 0.03), (s * 0.34, 0.03, 0.37), "alloy", bev=0.006))
     for k in range(4):
         body.append(box(f"tread{s}{k}", (0.18, 0.02, 0.02), (s * 0.34, -0.18 + k * 0.1, 0.39), "dark", bev=0))
-    part(f"nerf_{side}", bent_tube(f"nerf{s}", [(s * 0.22, 0.3, 0.36), (s * 0.46, 0.22, 0.38), (s * 0.48, -0.22, 0.38), (s * 0.24, -0.36, 0.36)], 0.02, "alloy"))
+    part(f"nerf_{side}", bent_tube(f"nerf{s}", [(s * 0.22, 0.3, 0.36), (s * 0.46, 0.22, 0.38), (s * 0.47, -0.12, 0.38), (s * 0.24, -0.22, 0.36)], 0.02, "alloy"))
     part(f"nerf_{side}", tube(f"nerf_mid{s}", (s * 0.47, 0.0, 0.38), (s * 0.24, 0.0, 0.34), 0.016, "alloy"))
     body.append(on_surface(text(f"tail_brand{s}", "RATTLER", (s * 0.4, -0.72, 0.765), 0.06, (s, 0, 0), role="white", width=0.22), tail_o, 0.002))
 
 # Front bumper and rear grab bar, a whip flag.
-part("front_rack", bent_tube("bumper", [(-0.3, 0.92, 0.4), (-0.26, 1.18, 0.46), (0.26, 1.18, 0.46), (0.3, 0.92, 0.4)], 0.024, "alloy"))
+part("front_rack", bent_tube("bumper", [(-0.2, 0.88, 0.42), (-0.24, 1.18, 0.46), (0.24, 1.18, 0.46), (0.2, 0.88, 0.42)], 0.024, "alloy"))
 part("front_rack", tube("bumper_x", (-0.26, 1.18, 0.46), (-0.2, 1.06, 0.6), 0.018, "alloy"))
 part("front_rack", tube("bumper_x2", (0.26, 1.18, 0.46), (0.2, 1.06, 0.6), 0.018, "alloy"))
 part("rear_rack", bent_tube("grab", [(-0.24, -0.6, 0.78), (-0.24, -1.04, 0.74), (0.24, -1.04, 0.74), (0.24, -0.6, 0.78)], 0.022, "alloy"))

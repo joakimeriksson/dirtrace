@@ -76,10 +76,10 @@ for s in (-1, 1):
 # Side pods in the racer's colour: an accent stripe, the number, a sponsor.
 for s in (-1, 1):
     side = "l" if s < 0 else "r"
-    pod = skin(f"pod{s}", [oval(y, zb, zt, w, w * 0.8, 3.6, x=s * 0.72) for y, zb, zt, w in ((-0.98, 0.42, 0.66, 0.07), (-0.86, 0.38, 0.79, 0.125), (-0.55, 0.36, 0.86, 0.15), (0.1, 0.36, 0.87, 0.155), (0.55, 0.37, 0.83, 0.14), (0.8, 0.41, 0.72, 0.1), (0.88, 0.46, 0.62, 0.05))], "paint")
+    pod = skin(f"pod{s}", [oval(y, zb, zt, w, w * 0.8, 3.6, x=s * 0.72) for y, zb, zt, w in ((-0.72, 0.42, 0.66, 0.07), (-0.66, 0.38, 0.79, 0.125), (-0.5, 0.36, 0.86, 0.15), (0.1, 0.36, 0.87, 0.155), (0.55, 0.37, 0.83, 0.14), (0.8, 0.41, 0.72, 0.1), (0.88, 0.46, 0.62, 0.05))], "paint")
     part(f"pod_{side}", pod)
     far = s * 1.1
-    part(f"pod_{side}", on_surface(plate(f"pod_stripe{s}", 1.4, 0.05, (far, -0.05, 0.47), (s, 0, 0), role="accent", r=0.004, t=0.001), pod, 0.002))
+    part(f"pod_{side}", on_surface(plate(f"pod_stripe{s}", 1.12, 0.05, (far, 0.0, 0.47), (s, 0, 0), role="accent", r=0.004, t=0.001), pod, 0.002))
     part(f"pod_{side}", on_surface(plate(f"pod_board{s}", 0.36, 0.26, (far, -0.36, 0.66), (s, 0, 0), role="white", r=0.05, t=0.001), pod, 0.003))
     part(f"pod_{side}", on_surface(text(f"pod_num{s}", NUM, (far, -0.36, 0.665), 0.23, (s, 0, 0), role="black"), pod, 0.005))
     part(f"pod_{side}", on_surface(text(f"pod_brand{s}", "DUSTLINE", (far, 0.2, 0.66), 0.11, (s, 0, 0), role="white", width=0.42), pod, 0.002))
@@ -140,9 +140,9 @@ part("rear_board", text("rear_num", NUM, (0, -1.568, 1.122), 0.22, (0, -1, 0.15)
 for s in (-1, 1):
     side = "l" if s < 0 else "r"
     # Arched fender over the tyre, with an accent edge.
-    part(f"fender_{side}", arch_fender(f"fender{s}", s, 0.78, 1.22, RY, RR, RR + 0.1, -66, 60, "plastic", drop=0.05, t=0.01, crown=0.025, sweep=0.05))
+    part(f"fender_{side}", arch_fender(f"fender{s}", s, 0.78, 1.22, RY, RR, RR + 0.2, -62, 56, "plastic", drop=0.05, t=0.01, crown=0.025, sweep=0.05))
     for a in (-30, 30):
-        part(f"fender_{side}", tube(f"fender_stay{s}{a}", (s * 0.6, RY + 0.25 * math.sin(math.radians(a)), 0.85), (s * 1.0, RY + (RR + 0.1) * math.sin(math.radians(a)), RR + (RR + 0.1) * math.cos(math.radians(a))), 0.014, "black"))
+        part(f"fender_{side}", tube(f"fender_stay{s}{a}", (s * 0.6, RY + 0.25 * math.sin(math.radians(a)), 1.08), (s * 1.0, RY + (RR + 0.2) * math.sin(math.radians(a)), RR + (RR + 0.2) * math.cos(math.radians(a))), 0.014, "black"))
     for o in lamp(f"tail{s}", (s * 0.42, -1.55, 0.95), (0, -1, 0), square=(0.2, 0.1), depth=0.05, lens="taillamp", bezel="black"):
         body.append(o)
 spare = tyre_wheel("spare", (0, 0, 0), 0.38, 0.26, tread="block", lugs=18, outward=0, spokes=5)

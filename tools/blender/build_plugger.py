@@ -27,7 +27,7 @@ NUM = "88"
 body = []
 
 
-def arch(axle, rf=0.98, angs=(-52, -26, 0, 26, 52)):
+def arch(axle, rf=1.05, angs=(-52, -26, 0, 26, 52)):
     return [(axle + rf * math.sin(math.radians(a)), R + rf * math.cos(math.radians(a))) for a in angs]
 
 
@@ -40,9 +40,9 @@ for sy in (FY, RY):
     body.append(ball(f"diff{sy}", 0.24, (0.15, sy, R), "gunmetal", scale=(1.0, 0.9, 0.9)))
     body.append(orient(cyl(f"diff_cover{sy}", 0.17, 0.04, (0, 0, 0), "alloy", verts=16, bev=0.01), (0.15, sy - (0.21 if sy > 0 else -0.21), R), (0, -1 if sy > 0 else 1, 0)))
     for s in (-1, 1):
-        body.append(box(f"portal{s}{sy}", (0.16, 0.36, 0.5), (s * (TX - 0.32), sy, R + 0.12), "gunmetal", bev=0.04))
+        body.append(box(f"portal{s}{sy}", (0.12, 0.2, 0.5), (s * (TX - 0.44), sy, R + 0.12), "gunmetal", bev=0.04))
         for dy in (0.2, -0.2):
-            body += coilover(f"coil{s}{sy}{dy}", (s * 0.66, sy + dy, FLOOR + 0.05), (s * 0.7, sy + dy * 0.8, R + 0.18), r=0.11, turns=7)
+            body += coilover(f"coil{s}{sy}{dy}", (s * 0.58, sy + dy, FLOOR + 0.05), (s * 0.6, sy + dy * 0.8, R + 0.18), r=0.11, turns=7)
         body.append(tube(f"link{s}{sy}", (s * 0.5, sy + (0.9 if sy > 0 else -0.9), FLOOR - 0.2), (s * 0.5, sy, R + 0.05), 0.05, "gunmetal"))
 body.append(tube("driveshaft", (0.1, FY - 0.3, R + 0.1), (0.1, RY + 0.3, R + 0.15), 0.06, "alloy"))
 
@@ -71,10 +71,10 @@ body.append(sheet("nose", [[(x * (side_at(2.78, z) - 0.01), 2.78 + d - 0.05 * ab
 for s in (-1, 1):
     body.append(seam(f"bonnet_line{s}", [(s * (side_at(y, 9) - 0.03), y, top_at(y) + 0.008) for y in (1.3, 1.8, 2.3, 2.76)], 0.007))
 # The wells, the cab's floor and lining, seat bench and dash.
-body.append(Shell("core_f", [(1.12, 0.72, 0.72, FLOOR - 0.03, BELT - 0.08, 0.04, 0.04), (2.7, 0.72, 0.72, FLOOR - 0.02, BELT - 0.14, 0.04, 0.04)], "plastic").obj)
-body.append(Shell("tub", [(-0.24, 0.9, 0.9, FLOOR - 0.04, FLOOR + 0.06, 0.02, 0.02), (1.14, 0.9, 0.9, FLOOR - 0.04, FLOOR + 0.06, 0.02, 0.02)], "plastic").obj)
+body.append(Shell("core_f", [(1.12, 0.66, 0.66, FLOOR - 0.03, BELT - 0.08, 0.04, 0.04), (2.7, 0.66, 0.66, FLOOR - 0.02, BELT - 0.14, 0.04, 0.04)], "plastic").obj)
+body.append(Shell("tub", [(-0.24, 0.85, 0.85, FLOOR - 0.04, FLOOR + 0.06, 0.02, 0.02), (0.96, 0.85, 0.85, FLOOR - 0.04, FLOOR + 0.06, 0.02, 0.02)], "plastic").obj)
 for s in (-1, 1):
-    body.append(box(f"door_card{s}", (0.05, 1.4, 0.56), (s * 0.9, 0.45, FLOOR + 0.32), "black", bev=0.02))
+    body.append(box(f"door_card{s}", (0.05, 1.12, 0.56), (s * 0.9, 0.31, FLOOR + 0.32), "black", bev=0.02))
 body.append(box("bench", (1.5, 0.5, 0.2), (0, 0.22, FLOOR + 0.24), "leather", bev=0.06))
 body.append(box("bench_back", (1.5, 0.16, 0.56), (0, -0.06, FLOOR + 0.56), "leather", rot=(math.radians(-12), 0, 0), bev=0.06))
 body.append(skin("dash", [oval(y, zb, zt, 0.88, 0.86, 5) for y, zb, zt in ((1.24, BELT - 0.25, BELT - 0.01), (1.08, BELT - 0.27, BELT + 0.02), (0.98, BELT - 0.22, BELT - 0.02))], "black"))
@@ -94,7 +94,7 @@ for s in (-1, 1):
     body.append(pillar(f"c_pillar{s}", [(s * 0.955, -0.16, BELT - 0.02), (s * 0.93, -0.16, FLOOR + 0.9), (s * 0.885, -0.16, FLOOR + 1.15)], 0.22, 0.05, "white"))
     xs = s * 1.0
     sk = sides[s]
-    for k, y in enumerate((1.08, 0.0)):
+    for k, y in enumerate((0.92, 0.0)):
         body.append(seam(f"door_line{s}{k}", [(s * (side_at(y, z) + 0.001), y, z) for z in (FLOOR + d for d in (0.02, 0.08, 0.2, 0.34, 0.42, 0.47, 0.54, 0.61))], 0.006))
         if k == 0:
             body += [box(f"hinge{s}{z}", (0.02, 0.05, 0.07), (s * 1.0, y + 0.02, FLOOR + z), "gunmetal", bev=0.006) for z in (0.14, 0.4)]
@@ -102,7 +102,7 @@ for s in (-1, 1):
     body.append(plate(f"handle_cup{s}", 0.18, 0.06, (s * 1.012, 0.14, BELT - 0.26), (s, 0, 0), role="dark", r=0.02, t=0.004))
     body.append(box(f"handle{s}", (0.02, 0.15, 0.025), (s * 1.024, 0.14, BELT - 0.255), "chrome", bev=0.008))
     # Livery: twin stripes along the shoulder, the door number, a sponsor on the wing.
-    for k, (z0, z1) in enumerate(((0.35, 0.405), (0.32, 0.337))):
+    for k, (z0, z1) in enumerate(((0.43, 0.485), (0.4, 0.417))):
         body.append(band(f"band{s}{k}", s, (-0.24, 2.76), lambda y: FLOOR + z0, lambda y: FLOOR + z1, side_at, "accent" if k == 0 else "white", target=sk))
     far = s * 1.3
     body.append(on_surface(disc(f"door_disc{s}", 0.2, (far, 0.56, FLOOR + 0.27), (s, 0, 0), "white", t=0.001, verts=40), sk, 0.004))
@@ -158,13 +158,13 @@ for s in (-1, 1):
 # the spare.
 bed_y = -1.25
 bed_under = [(-2.36, FLOOR - 0.04)] + arch(RY, angs=(-50, -25, 0, 25, 50)) + [(-0.32, FLOOR - 0.04)]
-body.append(box("bed_floor", (1.9, 2.0, 0.08), (0, bed_y - 0.05, FLOOR + 0.12), "dark", bev=0.01))
+body.append(box("bed_floor", (1.74, 2.0, 0.08), (0, bed_y - 0.05, FLOOR + 0.12), "dark", bev=0.01))
 body.append(box("bed_front", (2.0, 0.05, 0.56), (0, -0.32, FLOOR + 0.38), "paint", bev=0.01))
 for s in (-1, 1):
     side = "l" if s < 0 else "r"
     wall = flank(f"bedwall{s}", s, bed_under, lambda y: BELT - 0.01, side_at, t=0.03)
     part(f"bedwall_{side}", wall)
-    for k, (z0, z1) in enumerate(((0.35, 0.405), (0.32, 0.337))):
+    for k, (z0, z1) in enumerate(((0.43, 0.485), (0.4, 0.417))):
         part(f"bedwall_{side}", band(f"bed_band{s}{k}", s, (-2.34, -0.34), lambda y: FLOOR + z0, lambda y: FLOOR + z1, side_at, "accent" if k == 0 else "white", target=wall))
     part(f"bedwall_{side}", box(f"bed_rail{s}", (0.1, 2.06, 0.03), (s * 0.95, bed_y - 0.03, BELT), "chrome", bev=0.01))
     part(f"stack_{side}", bent_tube(f"stack{s}", [(s * 0.6, bed_y + 0.8, FLOOR - 0.1), (s * 0.75, bed_y + 0.85, FLOOR + 0.3), (s * 0.75, bed_y + 0.85, FLOOR + 2.0), (s * 0.75, bed_y + 0.7, FLOOR + 2.12)], 0.07, "chrome", verts=20, res=4, smooth=True))
@@ -174,7 +174,7 @@ for s in (-1, 1):
 part("tailgate", box("tailgate", (1.88, 0.06, 0.56), (0, -2.35, FLOOR + 0.36), "paint", bev=0.015))
 part("tailgate", text("tailgate_name", "MUDHOG", (0, -2.384, FLOOR + 0.38), 0.3, (0, -1, 0), role="white", bold=0.05, width=1.3))
 part("tailgate", box("tailgate_band", (1.9, 0.02, 0.06), (0, -2.385, FLOOR + 0.16), "accent", bev=0.005))
-part("rear_bumper", bumper("bumper_r", [(-1.08, -2.25, FLOOR - 0.08), (-1.02, -2.42, FLOOR - 0.08), (0, -2.46, FLOOR - 0.08), (1.02, -2.42, FLOOR - 0.08), (1.08, -2.25, FLOOR - 0.08)], 0.2, 0.14))
+part("rear_bumper", bumper("bumper_r", [(-0.76, -2.25, FLOOR - 0.08), (-0.73, -2.42, FLOOR - 0.08), (0, -2.46, FLOOR - 0.08), (0.73, -2.42, FLOOR - 0.08), (0.76, -2.25, FLOOR - 0.08)], 0.2, 0.14))
 part("rear_bumper", box("hitch", (0.12, 0.2, 0.1), (0, -2.52, FLOOR - 0.12), "gunmetal", bev=0.02))
 for s in (-1, 1):
     body.append(bent_tube(f"bedcage{s}", [(s * 0.95, bed_y - 0.95, FLOOR + 0.6), (s * 0.85, bed_y - 0.7, FLOOR + 1.35), (s * 0.85, bed_y + 0.85, FLOOR + 1.35), (s * 0.95, bed_y + 1.0, FLOOR + 0.6)], 0.036, "black", res=3))
@@ -188,8 +188,8 @@ part("spare", spare)
 # Black flares over the tyres, mud flaps behind them.
 for (sx, sy) in ((-1, FY), (1, FY), (-1, RY), (1, RY)):
     tag = f"{'l' if sx < 0 else 'r'}{'f' if sy > 0 else 'r'}"
-    part(f"flare_{tag}", arch_fender(f"flare{tag}", sx, 0.95, 1.36, sy, R, 0.985, -62, 62, "plastic", drop=0.06, t=0.016, crown=0.03))
-    part(f"flare_{tag}", bolts(f"flare_bolts{tag}", [(sx * 1.05, sy + 1.012 * math.sin(math.radians(a)), R + 1.012 * math.cos(math.radians(a))) for a in (-48, -32, -16, 0, 16, 32, 48)], (sx * 0.3, 0, 1), r=0.016, role="alloy"))
+    part(f"flare_{tag}", arch_fender(f"flare{tag}", sx, 0.95, 1.36, sy, R, 1.055, -60, 60, "plastic", drop=0.06, t=0.016, crown=0.03))
+    part(f"flare_{tag}", bolts(f"flare_bolts{tag}", [(sx * 1.05, sy + 1.082 * math.sin(math.radians(a)), R + 1.082 * math.cos(math.radians(a))) for a in (-48, -32, -16, 0, 16, 32, 48)], (sx * 0.3, 0, 1), r=0.016, role="alloy"))
     if sy < 0:
         part(f"flare_{tag}", box(f"flap{tag}", (0.42, 0.03, 0.55), (sx * (TX - 0.06), sy - R - 0.12, FLOOR - 0.35), "black", bev=0))
         part(f"flare_{tag}", text(f"flap_text{tag}", "BRUSVERK", (sx * (TX - 0.06), sy - R - 0.137, FLOOR - 0.25), 0.07, (0, -1, 0), role="white", width=0.36))
