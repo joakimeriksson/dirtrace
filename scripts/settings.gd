@@ -26,6 +26,7 @@ const DEFAULTS := {
 	"game/show_controls": true,
 	"game/minimap": true,
 	"game/difficulty": "normal",
+	"game/player_name": "",     # for network games
 }
 const BUSES := {"audio/master": "Master", "audio/music": "Music", "audio/effects": "SFX", "audio/engines": "Engines"}
 

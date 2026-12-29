@@ -49,7 +49,9 @@ func _process(_d: float) -> void:
 		return
 	wait = 0
 	match step:
-		0: _press("ui_down")      # RACE -> SETTINGS on the front menu
+		0:
+			for i in 2:
+				_press("ui_down")  # RACE -> MULTIPLAYER -> SETTINGS on the front menu
 		1: _press("ui_accept")    # open the settings page
 		2:
 			_check("settings page open", title._settings != null, true)

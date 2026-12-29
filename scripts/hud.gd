@@ -26,6 +26,8 @@ var _results: PanelContainer
 var _center_tween: Tween
 var _heat_flash := 0.0
 var _boost_hint: Label
+var _note: Label
+var _note_left := 0.0
 
 
 func setup(p_race: Race) -> void:
@@ -89,6 +91,9 @@ func setup(p_race: Race) -> void:
 	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pin(_sub, Vector2(0.5, 0.5), Vector2(-700, -70), Vector2(1400, 60))
 	_sub.modulate.a = 0.0
+	_note = _label(root, 34, BONE, false)
+	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pin(_note, Vector2(0.5, 0), Vector2(-600, 60), Vector2(1200, 50))
 	if Settings.get_value("game/show_controls"):
 		var help := _label(root, 20, BONE, false)
 		pin(help, Vector2(0, 1), Vector2(48, -60), Vector2(1400, 30))
@@ -146,6 +151,8 @@ static func fmt_time(t: float) -> String:
 
 
 func _process(delta: float) -> void:
+	_note_left -= delta
+	_note.visible = _note_left > 0.0
 	var p := race.player
 	if p == null:
 		return
@@ -197,6 +204,12 @@ func _draw_gauge() -> void:
 	_boost_hint.add_theme_color_override("font_color", HOT if p.heat > Race.OVERHEAT_WARN else BONE)
 
 
+## A line at the top of the screen, for `seconds`.
+func note(text: String, seconds := 5.0) -> void:
+	_note.text = text
+	_note_left = seconds
+
+
 func flash_countdown(text: String) -> void:
 	_show_center(text, "", 0.9)
 
@@ -231,7 +244,7 @@ func _show_center(text: String, sub: String, hold: float, color := BONE) -> void
 	_center_tween.parallel().tween_property(_sub, "modulate:a", 0.0, 0.4)
 
 
-func show_results(results: Array) -> void:
+func show_results(results: Array, hint_text := "Press ENTER / ✕ to continue") -> void:
 	_results = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.07, 0.05, 0.04, 0.88)
@@ -255,6 +268,6 @@ func show_results(results: Array) -> void:
 		var t: String = fmt_time(r.time) if r.time >= 0.0 else "DNF"
 		l.text = "%-4s %-18s %-10s %10s   best %s" % [ordinal(i + 1), r.name, r["class"], t, fmt_time(r.best) if r.best > 0.0 else "--"]
 	var hint := _label(box, 24, BONE, false)
-	hint.text = "\nPress ENTER / ✕ to continue"
+	hint.text = "\n" + hint_text
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	get_child(0).add_child(_results)

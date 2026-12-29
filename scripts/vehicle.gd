@@ -29,11 +29,17 @@ const WET_COOL_RATE := 0.6     ## ...when the engine is splashed through mud or 
 const RESPAWN_DELAY := 3.0
 const RAY_HEADROOM := 0.8
 const GHOST_LAYER := 16
+const REMOTE_LAYER := 32       ## vehicles that other machines drive: they bump into ours, not each other
 
 @export var def: Dictionary = VehicleDefs.BUGGY
 var is_player := false
 ## A human is steering (set by PlayerDriver): the class's rider aids apply.
 var assisted := false
+## Another machine is really driving this one (see RemoteDriver): it says when it wrecks and
+## where it comes back.
+var remote := false
+var places := 0                ## times it was put somewhere: respawns and resets
+var wreck_reason := ""
 var racer_name := "Racer"
 var paint := Color.WHITE
 
@@ -138,9 +144,7 @@ func _ready() -> void:
 	mass = def.mass
 	max_speed = def.top_speed
 	can_sleep = false
-	collision_layer = 2
-	collision_mask = 1 | 2 | Wreckage.LAYER_HUSK
-	_layers = Vector2i(collision_layer, collision_mask)
+	set_remote(remote)
 	add_to_group("vehicles")
 	contact_monitor = true
 	max_contacts_reported = 4
@@ -322,7 +326,7 @@ func _physics_process(delta: float) -> void:
 		linear_velocity *= exp(-1.6 * delta)
 	if is_wrecked:
 		_wreck_time -= delta
-		if _wreck_time <= 0.0:
+		if _wreck_time <= 0.0 and not remote:
 			respawn()
 		return
 
@@ -356,7 +360,8 @@ func _physics_process(delta: float) -> void:
 			drive += def.drive_force * 0.7 * (1.0 - over)
 	_update_engine(throttle, drive, delta)
 	_suspension(delta, drive, brake, handbrake_in and not controls_locked)
-	_hold_still(delta, throttle, reversing)
+	if not remote:
+		_hold_still(delta, throttle, reversing)
 
 	apply_central_force(-linear_velocity * linear_velocity.length() * mass * 0.0003)
 	if grounded:
@@ -791,11 +796,22 @@ func crumple(reason: String) -> void:
 
 
 func wreck(reason: String) -> void:
-	if is_wrecked:
+	if is_wrecked or remote:
 		return
 	if reason != "crash":
 		impact_velocity = linear_velocity
+	_wreck(reason)
+
+
+## The machine that drives it says it has wrecked.
+func remote_wreck(reason: String, going: Vector3) -> void:
+	impact_velocity = going
+	_wreck(reason)
+
+
+func _wreck(reason: String) -> void:
 	is_wrecked = true
+	wreck_reason = reason
 	boosting = false
 	_wreck_time = RESPAWN_DELAY
 	damage = 1.0
@@ -818,12 +834,12 @@ func reset_to_track() -> void:
 		return
 	_reset_quiet = 1.5
 	var t: Transform3D = reset_query.call(self) if reset_query.is_valid() else global_transform
-	_place(t, maxf(speed, 0.0) * 0.3)
+	put(t, maxf(speed, 0.0) * 0.3)
 
 
-func respawn() -> void:
-	var t := global_transform
-	if respawn_query.is_valid():
+func respawn(at = null) -> void:
+	var t: Transform3D = at if at != null else global_transform
+	if at == null and respawn_query.is_valid():
 		t = respawn_query.call(self)
 	for n in _hidden:
 		if is_instance_valid(n):
@@ -836,23 +852,55 @@ func respawn() -> void:
 	_visual.visible = true
 	husk = null
 	freeze = false
-	_place(t, 12.0)
+	put(t, 12.0)
 	is_wrecked = false
 	heat = 0.0
 	damage = 0.35
 	respawned.emit()
 
 
-## Put the vehicle down at `t`, moving forward at `forward_speed`, whole again, and briefly
-## a ghost to other vehicles so it can't land on one.
-func _place(t: Transform3D, forward_speed: float) -> void:
+## To another place at once, without that counting as a crash.
+func move_to(t: Transform3D, going: Vector3, spin: Vector3) -> void:
 	global_transform = t
 	reset_physics_interpolation()   # a jump, not a slide from where it was
 	_anchor = Vector3.INF
-	linear_velocity = -t.basis.z * forward_speed
-	angular_velocity = Vector3.ZERO
-	_prev_vel = linear_velocity
-	_sway_vel = linear_velocity
+	linear_velocity = going
+	angular_velocity = spin
+	_prev_vel = going
+	_sway_vel = going
+
+
+## Change its speed from outside, without that counting as a crash.
+func nudge(dv: Vector3) -> void:
+	linear_velocity += dv
+	_prev_vel += dv
+
+
+## Which machine drives it decides what it bumps into: those that drive two other vehicles have
+## already settled how those two bump.
+func set_remote(on: bool) -> void:
+	remote = on
+	_layers = Vector2i(REMOTE_LAYER, 1 | 2 | Wreckage.LAYER_HUSK) if on else Vector2i(2, 1 | 2 | REMOTE_LAYER | Wreckage.LAYER_HUSK)
+	if not is_wrecked and _ghost <= 0.0:
+		pass_through(false)
+
+
+## Let other vehicles through it, or not.
+func pass_through(on: bool) -> void:
+	if _ghost <= 0.0 and not is_wrecked:
+		collision_layer = GHOST_LAYER if on else _layers.x
+		collision_mask = 1 if on else _layers.y
+
+
+func gravity() -> float:
+	return _gravity
+
+
+## Put the vehicle down at `t`, moving forward at `forward_speed`, whole again, and briefly
+## a ghost to other vehicles so it can't land on one.
+func put(t: Transform3D, forward_speed: float) -> void:
+	places += 1
+	move_to(t, -t.basis.z * forward_speed, Vector3.ZERO)
 	_flip_time = 0.0
 	# Ghost: on a layer nothing but the ground sees, so it can't land on a rival or a husk.
 	_ghost = 2.0

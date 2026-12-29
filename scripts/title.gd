@@ -32,6 +32,8 @@ var _track_info := {}
 var _map: TextureRect
 var _menu: VBoxContainer
 var _settings: SettingsMenu
+var _net_menu: NetMenu
+static var _host_asked := false   ## --host only counts when the game starts
 
 
 func _ready() -> void:
@@ -65,7 +67,15 @@ func _ready() -> void:
 		_set_mode(TRACKS)
 	elif OS.has_environment("DR_SETTINGS"):
 		_open_settings.call_deferred()
-	if Game.autopilot():
+	if "--host" in OS.get_cmdline_user_args() and not _host_asked:
+		# godot --path . -- --host: straight into a lobby that waits for players.
+		_host_asked = true
+		if Net.host(str(Settings.get_value("game/player_name")), Game.vehicle_id) != OK:
+			Net.notice = "Could not open a game. Is another one already running on this computer?"
+	# Back from a network race: into the lobby, or to hear why there isn't one any more.
+	if Net.is_active() or Net.notice != "":
+		_open_net.call_deferred()
+	elif Game.autopilot() and not OS.has_environment("DR_NET"):
 		Game.start_race.call_deferred(Game.vehicle_id)
 
 
@@ -116,9 +126,9 @@ func _build_ui() -> void:
 	_menu = VBoxContainer.new()
 	_menu.alignment = BoxContainer.ALIGNMENT_CENTER
 	_menu.add_theme_constant_override("separation", 6)
-	preload("res://scripts/hud.gd").pin(_menu, Vector2(0.5, 1), Vector2(-220, -420), Vector2(440, 240))
+	preload("res://scripts/hud.gd").pin(_menu, Vector2(0.5, 1), Vector2(-300, -490), Vector2(600, 310))
 	_ui.add_child(_menu)
-	for item in [["RACE", func(): _set_mode(TRACKS)], ["SETTINGS", _open_settings], ["QUIT", func(): get_tree().quit()]]:
+	for item in [["RACE", func(): _set_mode(TRACKS)], ["MULTIPLAYER", _open_net], ["SETTINGS", _open_settings], ["QUIT", func(): get_tree().quit()]]:
 		var b := SettingsMenu.make_button(item[0], 52)
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.pressed.connect(item[1])
@@ -268,11 +278,25 @@ func _open_settings() -> void:
 		_settings = null
 		_press.visible = true
 		_set_mode(LOGO)
+		(_menu.get_child(2) as Button).grab_focus.call_deferred())
+
+
+func _open_net() -> void:
+	_menu.visible = false
+	_logo.visible = false
+	_tag.visible = false
+	_press.visible = false
+	_net_menu = NetMenu.new()
+	add_child(_net_menu)
+	_net_menu.closed.connect(func():
+		_net_menu = null
+		_press.visible = true
+		_set_mode(LOGO)
 		(_menu.get_child(1) as Button).grab_focus.call_deferred())
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _settings:
+	if _settings or _net_menu:
 		return
 	if _mode == LOGO:
 		# The front menu's buttons handle accept themselves (a focused button fires on the

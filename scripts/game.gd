@@ -29,6 +29,8 @@ var vehicle_id := "buggy"
 var paint_index := 0
 var attract := false
 var last_result := {}
+var net_race := false          ## racing others over the network (see Net)
+static var _net_difficulty := ""   ## the host's choice, during a network race
 
 
 func _ready() -> void:
@@ -75,6 +77,8 @@ func _input(event: InputEvent) -> void:
 
 
 static func difficulty() -> Dictionary:
+	if _net_difficulty != "":
+		return DIFFICULTIES[_net_difficulty]
 	var id: String = OS.get_environment("DR_DIFFICULTY") if OS.has_environment("DR_DIFFICULTY") else Settings.get_value("game/difficulty")
 	return DIFFICULTIES.get(id, DIFFICULTIES.normal)
 
@@ -83,8 +87,26 @@ func track_dir(id := "") -> String:
 	return "res://tracks/" + (track_id if id == "" else id)
 
 
+## A race against others on the network; Net has the line-up and the host chose the track.
+func start_net_race(setup: Dictionary) -> void:
+	net_race = true
+	_net_difficulty = DIFFICULTY_ORDER[setup.difficulty]
+	track_id = TRACKS[setup.track]
+	_load_race()
+
+
+func _end_net_race() -> void:
+	net_race = false
+	_net_difficulty = ""
+
+
 func start_race(id: String) -> void:
+	_end_net_race()
 	vehicle_id = id
+	_load_race()
+
+
+func _load_race() -> void:
 	attract = false
 	last_result = {}
 	get_tree().paused = false
@@ -92,6 +114,7 @@ func start_race(id: String) -> void:
 
 
 func to_title() -> void:
+	_end_net_race()
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/title.tscn")
 
@@ -101,6 +124,7 @@ var open_garage := false   ## the title screen should skip straight to the garag
 
 func to_garage() -> void:
 	open_garage = true
+	_end_net_race()
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/title.tscn")
 

@@ -31,6 +31,19 @@ the rivals corner, their top speed, how close to blowing up they run the boost, 
 they ease off when far ahead of you (Easy most, Hard not at all). The table is
 `Game.DIFFICULTIES` in `scripts/game.gd`.
 
+## Multiplayer
+
+On the same network: MULTIPLAYER on the title screen, or `godot --path . -- --host` straight into a lobby. One player
+hosts and picks track, laps and AI; the others see the game listed or type the host's address (UDP 24575, search on
+24576). Up to eight vehicles, AI in the empty places. Someone who joins during a race waits in the lobby; the host can
+press Esc and start again with them. Every computer needs the same version of the game (`Net.PROTOCOL`).
+
+- `scripts/net.gd` (autoload `Net`): lobby, start, shared clock, all messages. `net_menu.gd` is the menu and lobby.
+- Each machine drives its own vehicle and settles its crashes, laps and finish time; the host also drives the AI and
+  sends the final order. `net_state.gd` is one vehicle's state, 82 bytes, 30 times a second.
+- `scripts/remote_driver.gd` steers a vehicle that another machine drives: here it is still a full physics body.
+- `python3 tools/net_test.py [scenario ...]` races copies on this computer without graphics and compares what they say.
+
 ## Layout
 
 - `scripts/vehicle.gd`: raycast-suspension rigid body with a friction circle per tyre, traction

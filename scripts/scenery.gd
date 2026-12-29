@@ -465,7 +465,7 @@ func _tyres(list: Array) -> void:
 		# A slightly bigger trigger: the wall comes apart just before anything touches it.
 		var area := Area3D.new()
 		area.collision_layer = 0
-		area.collision_mask = 2
+		area.collision_mask = 2 | Vehicle.REMOTE_LAYER
 		var acs := CollisionShape3D.new()
 		var abox := BoxShape3D.new()
 		abox.size = Vector3(4.0, 3.0, 10.0)

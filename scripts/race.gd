@@ -39,12 +39,21 @@ var _respawns := {}   ## vehicle -> [time, main index] of the last respawn
 var _countdown := 4.0
 var _route_log := OS.has_environment("DR_ROUTE_LOG")   ## print when racers take or leave a branch
 var _after_finish := 0.0
+var _net := false        ## racing others over the network (see Net)
+var _net_order: Array[Vehicle] = []   ## network race: the final order, once the host has said so
+var _net_wait := 0.0     ## host: seconds since the first player came home
+var _net_home := 0.0     ## host: seconds since the last one did
+const NET_PLAYER_LIMIT := 60.0   ## how long the rest get after the first player is home
+const NET_AI_LIMIT := 20.0        ## and the AI once every player is
 var _fall := 0.0   ## a drop this far below the road is the end of you (0: you can climb back)
 
 
 func _ready() -> void:
+	_net = Game.net_race and Net.phase == Net.Phase.RACE
 	var dir := Game.track_dir()
 	track = Track.load_from(dir)
+	if _net:
+		track.laps = Net.setup.laps
 	_build_environment()
 	terrain = Terrain.new()
 	terrain.name = "Terrain"
@@ -97,6 +106,9 @@ func _ready() -> void:
 		_demo_setup()
 	else:
 		_mark_player()
+	if _net:
+		hud.note("Waiting until everyone has loaded the track", 120.0)
+		Net.race_loaded(self)
 
 
 func _build_environment() -> void:
@@ -124,10 +136,15 @@ func _build_water() -> void:
 func _spawn_vehicles() -> void:
 	var player_def := VehicleDefs.by_id(Game.vehicle_id)
 	var grid := []
-	for r in RIVALS:
-		grid.append({"name": r[0], "def": VehicleDefs.by_id(r[1]), "paint": r[2], "player": false})
-	# The player starts mid-pack, Motorstorm style.
-	grid.insert(5, {"name": "YOU", "def": player_def, "paint": player_def.paint, "player": true})
+	if _net:
+		for g in Net.grid:
+			grid.append({"name": Net.clean_name(str(g.name)), "def": VehicleDefs.by_id(str(g.vehicle)), "paint": g.paint,
+				"player": g.owner == Net.my_id() and g.human, "remote": g.owner != Net.my_id(), "human": g.human})
+	else:
+		for r in RIVALS:
+			grid.append({"name": r[0], "def": VehicleDefs.by_id(r[1]), "paint": r[2], "player": false})
+		# The player starts mid-pack, Motorstorm style.
+		grid.insert(5, {"name": "YOU", "def": player_def, "paint": player_def.paint, "player": true})
 	for slot in grid.size():
 		var g: Dictionary = grid[slot]
 		var v := Vehicle.new()
@@ -135,6 +152,7 @@ func _spawn_vehicles() -> void:
 		v.racer_name = g.name
 		v.paint = g.paint
 		v.is_player = g.player
+		v.remote = g.get("remote", false)
 		v.name = "Vehicle%d" % slot
 		# Nobody lines up clean: they've been at this all weekend.
 		var damp := float(track.env.get("wetness", 0.0))
@@ -153,7 +171,13 @@ func _spawn_vehicles() -> void:
 		v.global_transform = terrain.stand_on(track.grid_slot(slot), 0.03)
 		v.reset_physics_interpolation()
 		v.controls_locked = true
-		if g.player and not Game.autopilot():
+		if v.remote:
+			var link := RemoteDriver.new()
+			link.name = "Driver"
+			v.add_child(link)
+			if g.human:
+				_name_tag(v)
+		elif g.player and not Game.autopilot():
 			var d := PlayerDriver.new()
 			d.name = "Driver"
 			v.add_child(d)
@@ -240,7 +264,7 @@ func _physics_process(delta: float) -> void:
 	if _countdown > 0.0:
 		_tick_countdown(delta)
 	elif started and not over:
-		race_time += delta
+		race_time = Net.sim_now - Net.go_at if _net else race_time + delta
 	terrain.follow(camera.global_position)
 	var n := track.main.size()
 	for v in vehicles:
@@ -251,6 +275,8 @@ func _physics_process(delta: float) -> void:
 			var b: int = st.get("branch", -1)
 			print("  ROUTE t=%.0f %s (%s) %s at main %d" % [race_time, v.racer_name, v.def.id, "onto " + track.branches[b].name if b >= 0 else "back on the main line", st.main])
 		v.frame_hint = st.main
+		if v.remote:
+			continue   # the machine that drives it counts its laps
 		# Over the edge of a mountain: no road down there to drive back to.
 		if _fall > 0.0 and not v.is_wrecked and v.global_position.y < track.line_of(st).points[st.index].y - _fall:
 			v.wreck("fell")
@@ -271,7 +297,9 @@ func _physics_process(delta: float) -> void:
 		_demo_tick(delta)
 	elif Game.autopilot():
 		_autopilot_log(delta)
-	if started and player and _finish.has(player):
+	if _net:
+		_net_referee(delta)
+	elif started and player and _finish.has(player):
 		_after_finish += delta
 		if not over and (_after_finish > 25.0 or _finish.size() == vehicles.size()):
 			_end_race()
@@ -302,6 +330,24 @@ func _mark_player() -> void:
 var _demo_t := 0.0
 var _demo_i := 0
 var _demo_label: Label
+
+
+## Who that is, over the vehicles that other people drive.
+func _name_tag(v: Vehicle) -> void:
+	var tag := Label3D.new()
+	tag.text = v.racer_name
+	tag.font = preload("res://assets/fonts/BlackOpsOne-Regular.ttf")
+	tag.font_size = 64
+	tag.pixel_size = 0.01
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.modulate = Color(0.95, 0.88, 0.74)
+	tag.outline_modulate = Color(0.08, 0.05, 0.03)
+	tag.outline_size = 14
+	tag.position = Vector3.UP * (v.def.box.y + 1.5)
+	tag.visibility_range_end = 140.0
+	v.add_child(tag)
+	v.wrecked.connect(tag.hide.unbind(1))
+	v.respawned.connect(tag.show)
 
 
 func _demo_setup() -> void:
@@ -419,8 +465,9 @@ func _catch_up(delta: float) -> void:
 		if ai == null or v == player:
 			continue
 		var target := 1.0
-		if player and started and not _finish.has(player) and not Game.demo():
-			var gap := (v.progress - player.progress) * length   # metres, + ahead of the player
+		var you := _nearest_player(v) if _net else player
+		if you and started and not _finish.has(you) and not Game.demo():
+			var gap := (v.progress - you.progress) * length   # metres, + ahead of the player
 			if gap > 0.0:
 				target = 1.0 - ease * smoothstep(from, full, gap)
 			else:
@@ -430,9 +477,16 @@ func _catch_up(delta: float) -> void:
 
 func _tick_countdown(delta: float) -> void:
 	var before := ceili(_countdown)
-	_countdown -= delta
+	if _net:
+		# Everyone stands on the grid until the last machine has loaded; Net then says when to go.
+		if Net.go_at <= 0.0:
+			return
+		_countdown = minf(_countdown, Net.go_at - Net.sim_now)
+	else:
+		_countdown -= delta
 	var now := ceili(_countdown)
 	if now != before and now >= 1 and now <= 3:
+		hud.note("", 0.0)
 		Sfx.play("countdown_tick")
 		hud.flash_countdown(str(now))
 	if _countdown <= 0.0:
@@ -456,6 +510,8 @@ func _complete_lap(v: Vehicle) -> void:
 		hud.lap_done(_laps[v], lap_time)
 	if _laps[v] >= track.laps and not _finish.has(v):
 		_finish[v] = race_time
+		if _net:
+			Net.send_finish(vehicles.find(v), race_time, _best_lap[v])
 		if v == player:
 			Sfx.play("finish")
 			hud.player_finished(position_of(v))
@@ -473,6 +529,8 @@ func _complete_lap(v: Vehicle) -> void:
 
 
 func standings() -> Array[Vehicle]:
+	if not _net_order.is_empty():
+		return _net_order.duplicate()
 	var list: Array[Vehicle] = vehicles.duplicate()
 	list.sort_custom(func(a: Vehicle, b: Vehicle) -> bool:
 		var fa := _finish.has(a)
@@ -499,7 +557,11 @@ func _end_race() -> void:
 	for v in standings():
 		results.append({"name": v.racer_name, "class": v.def["class"], "time": _finish.get(v, -1.0), "best": _best_lap.get(v, 0.0), "player": v == player})
 	Game.last_result = {"results": results, "position": position_of(player)}
-	hud.show_results(results)
+	if _net:
+		print("Result: ", ", ".join(results.map(func(r): return "%s %.2f" % [r.name, r.time])))
+		hud.show_results(results, "Press ENTER / ✕ to go back to the lobby   ·   ESC to leave" if Net.is_host() else "Waiting for the host   ·   ESC to leave")
+	else:
+		hud.show_results(results)
 	finished.emit(results)
 
 
@@ -549,6 +611,8 @@ var _slowmo: Tween
 
 ## The crash you're watching plays out in slow motion for a moment.
 func _slow_motion(pace: float, hold: float) -> void:
+	if _net:
+		return   # the others' clocks go on
 	if _slowmo and _slowmo.is_valid():
 		_slowmo.kill()
 	Engine.time_scale = pace
@@ -613,5 +677,102 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and not over:
 		var menu := preload("res://scripts/pause_menu.gd").new()
 		add_child(menu)
+	elif over and _net:
+		if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
+			Net.leave()
+			Game.to_title()
+		elif event.is_action_pressed("ui_accept") and Net.is_host():
+			Net.return_to_lobby()
 	elif over and (event.is_action_pressed("ui_accept") or event.is_action_pressed("pause")):
 		Game.to_title()
+
+
+# --- Network race: what the other machines tell this one (see Net) ----------------------
+
+func net_state(v: Vehicle, s: Dictionary) -> void:
+	(v.get_node("Driver") as RemoteDriver).receive(s)
+	_laps[v] = s.laps
+	v.progress = s.progress
+	if s.best_lap > 0.0:
+		_best_lap[v] = s.best_lap
+
+
+func net_finish(v: Vehicle, time: float, best: float) -> void:
+	if not _finish.has(v):
+		_finish[v] = time
+		_best_lap[v] = best
+		if not over:
+			hud.note("%s has finished" % v.racer_name, 3.0)
+
+
+## Host: nobody waits for ever.
+func _net_referee(delta: float) -> void:
+	if over or not started or not Net.is_host():
+		return
+	var players := vehicles.filter(func(v): return Net.grid[vehicles.find(v)].human)
+	if players.any(func(v): return _finish.has(v)):
+		_net_wait += delta
+	if players.all(func(v): return _finish.has(v)):
+		_net_home += delta
+	if _finish.size() == vehicles.size() or _net_home > NET_AI_LIMIT or _net_wait > NET_PLAYER_LIMIT:
+		Net.send_over(standings().map(func(v): return [vehicles.find(v), _finish.get(v, -1.0), _best_lap.get(v, 0.0)]))
+
+
+## The host has settled the order; everyone shows the same one.
+func net_over(order: Array) -> void:
+	if over or order.size() != vehicles.size():
+		return
+	_finish.clear()
+	for row in order:
+		var v := vehicles[clampi(int(row[0]), 0, vehicles.size() - 1)]
+		_net_order.append(v)
+		if row[1] >= 0.0:
+			_finish[v] = float(row[1])
+		_best_lap[v] = float(row[2])
+	_end_race()
+
+
+## Somebody left. The host's AI drives on; on the other machines nothing changes but the name on it.
+func net_take_over(v: Vehicle) -> void:
+	hud.note("%s has left the race" % v.racer_name)
+	if not Net.is_host() or not v.remote:
+		return
+	v.set_remote(false)
+	v.assisted = false
+	var link := v.get_node("Driver")
+	v.remove_child(link)
+	link.queue_free()
+	var ai := AIDriver.new()
+	ai.name = "Driver"
+	v.add_child(ai)
+	ai.setup(self, Game.difficulty().skill[1], 0.0)
+	# From here its laps are counted on this machine.
+	_sector[v] = clampi(int(4.0 * fposmod(v.progress, 1.0)), 0, 3) if v.progress >= _laps[v] else 0
+	_lap_start[v] = race_time
+
+
+func net_joined(who: String) -> void:
+	hud.note("%s has joined. Press ESC to start again together" % who, 8.0)
+
+
+## The menu is open: the race goes on without anyone at the wheel.
+func hold_controls(held: bool) -> void:
+	var driver := player.get_node_or_null("Driver") as PlayerDriver
+	if driver == null:
+		return
+	driver.set_physics_process(not held)
+	if held:
+		player.throttle_in = 0.0
+		player.brake_in = 0.0
+		player.steer_in = 0.0
+		player.boost_in = false
+		player.handbrake_in = false
+
+
+func _nearest_player(v: Vehicle) -> Vehicle:
+	var best: Vehicle = null
+	for i in vehicles.size():
+		var o := vehicles[i]
+		if Net.grid.size() == vehicles.size() and Net.grid[i].human and not _finish.has(o) and (best == null or absf(o.progress - v.progress) < absf(best.progress - v.progress)):
+			best = o
+	return best
