@@ -937,11 +937,14 @@ func _spawn_crowd(people: Array, label: String) -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
+		mm.use_colors = Lite.on   # the browser misreads the colour without one
 		mm.mesh = _person_mesh(key.x, key.y)
 		mm.instance_count = list.size()
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])
 			mm.set_instance_custom_data(i, list[i][1])
+			if Lite.on:
+				mm.set_instance_color(i, Color.WHITE)
 		# Close by, each has a proper body, face and clothes.
 		var close := mm.duplicate() as MultiMesh
 		close.mesh = _body_mesh(key.x, key.y)
@@ -975,6 +978,7 @@ func _spawn_flags() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
+	mm.use_colors = Lite.on   # the browser misreads the colour without one
 	mm.mesh = quad
 	mm.instance_count = _flags.size()
 	for i in _flags.size():
@@ -984,6 +988,8 @@ func _spawn_flags() -> void:
 		mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin + Vector3.UP * (height - 2.3)))
 		var c: Color = _flags[i][1]
 		mm.set_instance_custom_data(i, Color(c.r, c.g, c.b, rng.randf()))
+		if Lite.on:
+			mm.set_instance_color(i, Color.WHITE)
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Flags"
 	mmi.multimesh = mm

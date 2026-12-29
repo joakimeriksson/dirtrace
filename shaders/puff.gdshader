@@ -57,6 +57,9 @@ void fragment() {
 	float back = pow(clamp(dot(normalize(VERTEX), sun), 0.0, 1.0), 5.0) * through;
 
 	float depth = texture(depth_texture, SCREEN_UV).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	depth = depth * 2.0 - 1.0;   // depth runs from -1 there
+#endif
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	float gap = VERTEX.z - behind.z / behind.w;
 

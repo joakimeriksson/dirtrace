@@ -66,6 +66,8 @@ func _ready() -> void:
 	scenery.name = "Scenery"
 	add_child(scenery)
 	scenery.build(self)
+	if Lite.on:
+		Lite.scenery(scenery)
 	_spawn_vehicles()
 	camera = ChaseCamera.new()
 	camera.name = "Camera"
@@ -141,7 +143,7 @@ func _spawn_vehicles() -> void:
 			grid.append({"name": Net.clean_name(str(g.name)), "def": VehicleDefs.by_id(str(g.vehicle)), "paint": g.paint,
 				"player": g.owner == Net.my_id() and g.human, "remote": g.owner != Net.my_id(), "human": g.human})
 	else:
-		for r in RIVALS:
+		for r in Lite.rivals(RIVALS):
 			grid.append({"name": r[0], "def": VehicleDefs.by_id(r[1]), "paint": r[2], "player": false})
 		# The player starts mid-pack, Motorstorm style.
 		grid.insert(5, {"name": "YOU", "def": player_def, "paint": player_def.paint, "player": true})

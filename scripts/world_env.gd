@@ -93,6 +93,8 @@ static func build(parent: Node, look: Dictionary = {}) -> void:
 ## Sun shadows by the quality setting: 0 off, 1 low (two cascades to 200 m), 2 high (four
 ## cascades to 450 m). Shadows are the second-biggest cost in a frame after the terrain.
 static func apply_shadows(sun: DirectionalLight3D, level: int) -> void:
+	if Lite.on:
+		level = mini(level, 1)
 	sun.shadow_enabled = level > 0
 	sun.shadow_blur = 1.2
 	sun.shadow_bias = 0.04          # tight, or a wheel's shadow starts beside it and it seems to float

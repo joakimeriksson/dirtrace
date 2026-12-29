@@ -5,7 +5,12 @@
 // 2 snow) plus half the depth at the start, w the tread pitch in cm plus how smeared it is.
 shader_type spatial;
 // Multiplied into the ground, so a track is right in sun, in shade and on every colour of dirt.
+// The browser's renderer scales what it draws, so multiplying turns black there: a dark film instead.
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+#else
 render_mode unshaded, blend_mul, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+#endif
 
 uniform float life = 38.0;
 uniform float now = 0.0;
@@ -72,5 +77,11 @@ void fragment() {
 	float age = 1.0 - smoothstep(0.45, 1.0, (now - laid) / life);
 	float far = 1.0 - smoothstep(80.0, 160.0, length(VERTEX));
 	float show = depth * age * far;
-	ALBEDO = mix(vec3(1.0), pressed, inside * show) * mix(vec3(1.0), raised, rim * show * (0.5 + 0.5 * rough));
+	vec3 mark = mix(vec3(1.0), pressed, inside * show) * mix(vec3(1.0), raised, rim * show * (0.5 + 0.5 * rough));
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	ALBEDO = vec3(0.10, 0.06, 0.04);
+	ALPHA = clamp(1.0 - dot(mark, vec3(0.33)), 0.0, 1.0);
+#else
+	ALBEDO = mark;
+#endif
 }

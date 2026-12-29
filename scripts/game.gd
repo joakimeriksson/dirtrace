@@ -34,6 +34,11 @@ static var _net_difficulty := ""   ## the host's choice, during a network race
 
 
 func _ready() -> void:
+	if OS.has_feature("web"):
+		# Dev: DR_ switches in the address, since a browser has no environment: ?DR_AUTOPILOT=1
+		for pair in str(JavaScriptBridge.eval("location.search.slice(1)", true)).split("&"):
+			if pair.begins_with("DR_"):
+				OS.set_environment(pair.get_slice("=", 0), pair.get_slice("=", 1))
 	_fit_window_to_screen()
 	for id in Input.get_connected_joypads():
 		_log_pad(id, true)

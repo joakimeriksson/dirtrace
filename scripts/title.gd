@@ -129,6 +129,8 @@ func _build_ui() -> void:
 	preload("res://scripts/hud.gd").pin(_menu, Vector2(0.5, 1), Vector2(-300, -490), Vector2(600, 310))
 	_ui.add_child(_menu)
 	for item in [["RACE", func(): _set_mode(TRACKS)], ["MULTIPLAYER", _open_net], ["SETTINGS", _open_settings], ["QUIT", func(): get_tree().quit()]]:
+		if OS.has_feature("web") and item[0] in ["MULTIPLAYER", "QUIT"]:
+			continue   # a page can't open a game to others, nor close itself
 		var b := SettingsMenu.make_button(item[0], 52)
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.pressed.connect(item[1])
@@ -278,7 +280,7 @@ func _open_settings() -> void:
 		_settings = null
 		_press.visible = true
 		_set_mode(LOGO)
-		(_menu.get_child(2) as Button).grab_focus.call_deferred())
+		(_menu.get_child(1 if OS.has_feature("web") else 2) as Button).grab_focus.call_deferred())
 
 
 func _open_net() -> void:
