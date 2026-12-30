@@ -18,6 +18,9 @@ var _lobby: VBoxContainer
 var _name: LineEdit
 var _address: LineEdit
 var _host: Button
+var _host_installed: Button
+var _on_page := OS.has_feature("web")   ## in a browser, on the page a host handed out
+var _open_at: Label         ## what to type into a browser
 var _looking: Label
 var _found: Array[Button] = []
 var _games: Array = []
@@ -120,21 +123,34 @@ func _choice(title: String, shown: Callable, change: Callable) -> Button:
 func _build_browse() -> void:
 	_name = _field("Your name", str(Settings.get_value("game/player_name")), "Racer")
 	_name.max_length = Net.NAME_LENGTH
-	_host = _button(_browse, "HOST A GAME AND WAIT FOR PLAYERS", func():
-		_keep_name()
-		if Net.host(_name.text, Game.vehicle_id) != OK:
-			_status.text = "Could not open a game. Is another one already running on this computer?")
+	if _on_page:
+		_host = _button(_browse, "JOIN THE GAME", func():
+			_keep_name()
+			_status.text = "Joining..." if Net.join_page_game(_name.text, Game.vehicle_id) == OK else "Could not reach the game")
+		return
+	# Hosting opens the game to everyone at once, browsers too, and then waits for them in the lobby.
+	var web := WebDoor.site() != ""
+	_host = _button(_browse, "HOST A GAME AND WAIT FOR PLAYERS", _on_host.bind(web))
+	_host_installed = _button(_browse, "HOST FOR INSTALLED GAMES ONLY", _on_host.bind(false))
+	_host_installed.visible = web
 	_looking = _text(_browse, "", 24, DIM)
 	for i in LISTED:
 		_found.append(_button(_browse, "", func():
 			if i < _games.size():
-				_join(_games[i].address, _games[i].port)))
+				_join(_games[i].address, _games[i].port, _games[i].browsers)))
 	_address = _field("Or by address", "", "192.168.")
 	_address.text_submitted.connect(func(_t): _join_typed())
 	_button(_browse, "JOIN ADDRESS", _join_typed)
 
 
+func _on_host(browsers: bool) -> void:
+	_keep_name()
+	if Net.host(_name.text, Game.vehicle_id, browsers) != OK:
+		_status.text = "Could not open a game. Is another one already running on this computer?"
+
+
 func _build_lobby() -> void:
+	_open_at = _text(_lobby, "", 40, RUST)
 	_where = _text(_lobby, "", 24, DIM)
 	for i in Net.MAX_PLAYERS:
 		_seats.append(_text(_lobby, "", 26, BONE))
@@ -175,6 +191,8 @@ func _show_page() -> void:
 		_status.text = ""
 		_refresh_lobby()
 		_vehicle.grab_focus.call_deferred()   # not the start: one ENTER too many would leave without the others
+	elif _on_page:
+		_host.grab_focus.call_deferred()
 	else:
 		_looking.text = "Looking for games on this network..." if Net.start_looking() else "Another program is using the search port. Join by address instead."
 		_refresh_games()
@@ -182,7 +200,7 @@ func _show_page() -> void:
 
 
 func _refresh_games() -> void:
-	if not _browse.visible:
+	if not _browse.visible or _on_page:
 		return
 	_games = Net.games.values().slice(0, LISTED)
 	for i in LISTED:
@@ -205,10 +223,17 @@ func _refresh_lobby() -> void:
 		_seats[i].visible = i < ids.size()
 		if i < ids.size():
 			var p: Dictionary = Net.players[ids[i]]
-			_seats[i].text = "%d   %s   ·   %s" % [i + 1, p.name, VehicleDefs.by_id(p.vehicle).name]
+			_seats[i].text = "%d   %s   ·   %s%s" % [i + 1, p.name, VehicleDefs.by_id(p.vehicle).name, "   ·   in a browser" if p.get("light", false) else ""]
 			_seats[i].add_theme_color_override("font_color", RUST if ids[i] == Net.my_id() else BONE)
 	var addresses := Net.local_addresses()
-	if hosting:
+	var at := Net.browser_address()
+	_open_at.text = "http://" + at
+	_open_at.visible = at != ""
+	if _open_at.visible:
+		_where.text = "Open this in a browser on the same network and accept the certificate warning.\nWith the game installed, use the MULTIPLAYER menu instead."
+		if Net.is_light():
+			_where.text += "\nPlayers in browsers have only %s, with up to %d vehicles." % [_track_name(0), Net.LIGHT_PLACES]
+	elif hosting:
 		_where.text = "Others on this network find your game under MULTIPLAYER%s" % ("" if addresses.is_empty() else ", or join by address: %s" % " or ".join(addresses))
 	else:
 		_where.text = "You are in %s's game" % Net.players[1].name
@@ -234,9 +259,9 @@ func _join_typed() -> void:
 		_join(address, Net.PORT)
 
 
-func _join(address: String, port: int) -> void:
+func _join(address: String, port: int, browsers = null) -> void:
 	_keep_name()
-	_status.text = "Joining..." if Net.join(address, _name.text, Game.vehicle_id, port) == OK else "That address doesn't work"
+	_status.text = "Joining..." if Net.join(address, _name.text, Game.vehicle_id, port, browsers) == OK else "That address doesn't work"
 
 
 func _keep_name() -> void:

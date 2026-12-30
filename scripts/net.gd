@@ -20,8 +20,9 @@ enum Phase { OFF, JOINING, LOBBY, RACE }
 
 const PORT := 24575
 const BEACON_PORT := 24576
-const PROTOCOL := 1               ## raise when a message changes: mixed versions refuse each other
+const PROTOCOL := 2               ## raise when a message changes: mixed versions refuse each other
 const MAX_PLAYERS := 8
+const LIGHT_PLACES := 6           ## vehicles in a race that a browser has to draw, more only if they are players
 const LAP_CHOICES := [1, 2, 3, 5]
 const SEND_EVERY := 4             ## physics ticks between snapshots: 30 a second
 const LOAD_LIMIT := 60.0          ## seconds to load the track before the others go without you
@@ -31,7 +32,7 @@ const PAINTS := [Color(0.75, 0.1, 0.08), Color(0.1, 0.3, 0.7), Color(0.9, 0.75, 
 
 var phase := Phase.OFF
 var port := PORT                  ## where this copy hosts; only the tests change it
-var players := {}                 ## peer id -> {name, vehicle}, in the order they joined
+var players := {}                 ## peer id -> {name, vehicle, light}, in the order they joined; light: in a browser
 var setup := {"track": 0, "difficulty": 1, "laps": 3, "ai": true}
 ## One entry per vehicle, front of the grid first: {owner, name, vehicle, paint, human}.
 var grid: Array = []
@@ -57,6 +58,11 @@ var _beacon: PacketPeerUDP
 var _beacon_wait := 0.0
 var _listener: PacketPeerUDP
 var _game_id := 0
+var _door: WebDoor                ## open while browsers may join
+var _heard := {}                  ## games over WebSockets: peer id -> when it last said anything, ms
+var _patient := true              ## somebody may be loading
+var _second_try := []             ## [address, port, name, vehicle] to try as a game that browsers can join
+var page_opened := false          ## browser: the title has shown the join page once
 
 
 func _ready() -> void:
@@ -66,9 +72,32 @@ func _ready() -> void:
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(func():
 		_set_patience(1, true)
-		_hello.rpc_id(1, PROTOCOL, _me.name, _me.vehicle))
+		_hello.rpc_id(1, PROTOCOL, _me.name, _me.vehicle, Lite.on))
 	multiplayer.connection_failed.connect(func(): _close("Could not reach that game"))
 	multiplayer.server_disconnected.connect(func(): _close("The host has left the game" if notice == "" else notice))
+
+
+## In a browser only when a game on the network handed out this page (see WebDoor): a page can't
+## open connections of its own accord, only back to where it came from.
+static func available() -> bool:
+	return not OS.has_feature("web") or _page_game() != ""
+
+
+## Where the page's game listens, or "" when it came from an ordinary web site.
+static func _page_game() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	return str(JavaScriptBridge.eval("location.protocol === 'https:' && new URLSearchParams(location.search).has('join') ? 'wss://' + location.host + '/play' : ''", true))
+
+
+## Whether this game runs over WebSockets, for browsers, rather than ENet.
+func for_browsers() -> bool:
+	return multiplayer.multiplayer_peer is WebSocketMultiplayerPeer
+
+
+## Somebody plays in a browser, which has one track and draws fewer vehicles.
+func is_light() -> bool:
+	return players.values().any(func(p): return p.get("light", false))
 
 
 func is_active() -> bool:
@@ -89,10 +118,27 @@ func now() -> float:
 
 # --- Hosting, joining, leaving -------------------------------------------------------
 
-func host(player_name: String, vehicle: String) -> Error:
+## With `browsers`, the whole game runs over WebSockets and a WebDoor lets browsers in.
+func host(player_name: String, vehicle: String, browsers := false) -> Error:
 	leave()
-	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_server(port, MAX_PLAYERS - 1)
+	var peer: MultiplayerPeer
+	var err: Error
+	if browsers:
+		var ws := _websocket_peer()
+		err = ws.create_server(port)
+		peer = ws
+		if err == OK:
+			_door = WebDoor.new()
+			_door.plain_port += port - PORT
+			_door.secure_port += port - PORT
+			err = _door.open(port)
+			if err != OK:
+				_door = null
+				ws.close()
+	else:
+		var enet := ENetMultiplayerPeer.new()
+		err = enet.create_server(port, MAX_PLAYERS - 1)
+		peer = enet
 	if err != OK:
 		return err
 	multiplayer.multiplayer_peer = peer
@@ -108,18 +154,55 @@ func host(player_name: String, vehicle: String) -> Error:
 	return OK
 
 
-func join(address: String, player_name: String, vehicle: String, at_port := PORT) -> Error:
+## Without knowing which kind of game it is (a typed address), both kinds are tried.
+func join(address: String, player_name: String, vehicle: String, at_port := PORT, browsers = null) -> Error:
 	leave()
-	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_client(address, at_port)
+	var peer: MultiplayerPeer
+	var err: Error
+	_second_try = []
+	if browsers == true or address.begins_with("wss://"):
+		var ws := _websocket_peer()
+		err = ws.create_client(address if address.begins_with("wss://") else "ws://%s:%d" % [address, at_port])
+		peer = ws
+	else:
+		var enet := ENetMultiplayerPeer.new()
+		err = enet.create_client(address, at_port)
+		peer = enet
+		if browsers == null:
+			_second_try = [address, at_port, player_name, vehicle]
 	if err != OK:
 		return err
 	_me = {"name": clean_name(player_name), "vehicle": _checked_vehicle(vehicle)}
 	multiplayer.multiplayer_peer = peer
 	phase = Phase.JOINING
 	notice = ""
-	_join_wait = 8.0
+	_join_wait = 20.0 if for_browsers() else 8.0 if _second_try.is_empty() else 3.0
 	return OK
+
+
+## From a page that a host handed out: back to that host.
+func join_page_game(player_name: String, vehicle: String) -> Error:
+	return join(_page_game(), player_name, vehicle)
+
+
+## Tests: in by the door browsers use, taking its certificate on trust as they do.
+func unsafe_join(url: String, player_name: String, vehicle: String) -> void:
+	leave()
+	var ws := _websocket_peer()
+	ws.create_client(url, TLSOptions.client_unsafe())
+	_me = {"name": clean_name(player_name), "vehicle": _checked_vehicle(vehicle)}
+	_second_try = []
+	multiplayer.multiplayer_peer = ws
+	phase = Phase.JOINING
+	_join_wait = 20.0
+
+
+static func _websocket_peer() -> WebSocketMultiplayerPeer:
+	var ws := WebSocketMultiplayerPeer.new()
+	ws.handshake_timeout = 20.0   # a host that is loading a track doesn't answer for a while
+	ws.inbound_buffer_size = 1 << 18
+	ws.outbound_buffer_size = 1 << 18
+	return ws
 
 
 func leave() -> void:
@@ -129,6 +212,7 @@ func leave() -> void:
 	_reset()
 
 
+## Closing the game: the door's thread must have ended before the engine is taken down.
 func _exit_tree() -> void:
 	stop_looking()
 	leave()
@@ -146,11 +230,20 @@ func _reset() -> void:
 	_strangers.clear()
 	_beacon = null
 	host_racing = false
+	_heard.clear()
+	_patient = true
+	if _door:
+		_door.close()
+		_door = null
 
 
 func _close(reason: String) -> void:
 	if phase == Phase.OFF:
 		return
+	if phase == Phase.JOINING and not _second_try.is_empty():
+		var again := _second_try
+		if join(again[0], again[2], again[3], again[1], true) == OK:
+			return
 	var was_racing := phase == Phase.RACE
 	leave()
 	notice = reason
@@ -162,6 +255,14 @@ func _close(reason: String) -> void:
 ## A machine that is loading a track answers nobody for a while; ENet gives up after five
 ## seconds by default. Patient while loading, quick to notice a lost player while racing.
 func _set_patience(id: int, patient: bool) -> void:
+	_patient = patient
+	_heard[id] = Time.get_ticks_msec()
+	if for_browsers():
+		if not OS.has_feature("web"):
+			var socket := (multiplayer.multiplayer_peer as WebSocketMultiplayerPeer).get_peer(id)
+			if socket:
+				socket.set_no_delay(true)
+		return   # _check_silence keeps watch
 	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	var peer := enet.get_peer(id) if enet else null
 	if peer:
@@ -169,8 +270,26 @@ func _set_patience(id: int, patient: bool) -> void:
 		peer.set_timeout(32, ms, ms + 2000)
 
 
+## WebSockets don't notice a player who is simply gone (a closed laptop, a hidden browser tab).
+func _check_silence() -> void:
+	var limit := LOAD_LIMIT * 1000.0 if _patient else 8000.0
+	var clock := Time.get_ticks_msec()
+	if not multiplayer.is_server():
+		if clock - int(_heard.get(1, clock)) > limit:
+			_close("Lost the connection to the host")
+		return
+	for id in _heard.keys():
+		if clock - int(_heard[id]) > limit:
+			_heard.erase(id)
+			if id in multiplayer.get_peers():
+				multiplayer.multiplayer_peer.disconnect_peer(id)
+
+
 func _on_peer_connected(id: int) -> void:
 	if multiplayer.is_server():
+		if multiplayer.get_peers().size() >= MAX_PLAYERS:   # ENet counts for itself
+			_refuse(id, "That game is full")
+			return
 		_set_patience(id, true)
 		_strangers[id] = 5.0
 
@@ -180,6 +299,7 @@ func _on_peer_disconnected(id: int) -> void:
 		return
 	_strangers.erase(id)
 	_loaded.erase(id)
+	_heard.erase(id)
 	if not players.has(id):
 		return
 	players.erase(id)
@@ -192,7 +312,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 @rpc("any_peer", "reliable")
-func _hello(protocol: int, player_name: String, vehicle: String) -> void:
+func _hello(protocol: int, player_name: String, vehicle: String, light: bool) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
@@ -208,7 +328,9 @@ func _hello(protocol: int, player_name: String, vehicle: String) -> void:
 	while players.values().any(func(p): return p.name == unique):
 		unique = "%s %d" % [wanted.left(NAME_LENGTH - 2), n]
 		n += 1
-	players[id] = {"name": unique, "vehicle": _checked_vehicle(vehicle)}
+	players[id] = {"name": unique, "vehicle": _checked_vehicle(vehicle), "light": light}
+	if light:
+		setup.track = 0   # the one a browser has
 	_share_lobby()
 	if _race_on():
 		race.net_joined(unique)
@@ -243,7 +365,7 @@ static func _checked_vehicle(id: String) -> String:
 # --- Lobby ---------------------------------------------------------------------------
 
 func change_setup(key: String, value) -> void:
-	if is_host() and setup.get(key) != value:
+	if is_host() and setup.get(key) != value and not (key == "track" and is_light()):
 		setup[key] = value
 		_share_lobby()
 
@@ -310,7 +432,7 @@ func start_race() -> void:
 	humans.shuffle()
 	var line_up := []
 	if setup.ai or humans.size() == 1:
-		for k in mini(MAX_PLAYERS - humans.size(), Race.RIVALS.size()):
+		for k in mini((LIGHT_PLACES if is_light() else MAX_PLAYERS) - humans.size(), Race.RIVALS.size()):
 			var r: Array = Race.RIVALS[k]
 			line_up.append({"owner": 1, "name": r[0], "vehicle": r[1], "paint": r[2], "human": false})
 	_loaded.clear()
@@ -480,12 +602,14 @@ func _physics_process(delta: float) -> void:
 @rpc("any_peer", "unreliable", "call_remote", 2)
 func _ping(sent: float) -> void:
 	if multiplayer.is_server():
+		_heard[multiplayer.get_remote_sender_id()] = Time.get_ticks_msec()
 		_pong.rpc_id(multiplayer.get_remote_sender_id(), sent, now())
 
 
 ## Of the recent round trips the quickest says most about the host's clock.
 @rpc("authority", "unreliable", "call_remote", 2)
 func _pong(sent: float, host_now: float) -> void:
+	_heard[1] = Time.get_ticks_msec()
 	var local := Time.get_ticks_usec() / 1000000.0
 	var trip := local - sent
 	_samples.append([trip, host_now + trip * 0.5 - local])
@@ -506,6 +630,10 @@ func _process(delta: float) -> void:
 			if _join_wait <= 0.0:
 				_close("No answer from that game. It may be full, or on another network")
 		Phase.LOBBY, Phase.RACE:
+			if for_browsers():
+				_check_silence()
+				if not is_active():
+					return
 			if multiplayer.is_server():
 				_announce(delta)
 				for id in _strangers.keys():
@@ -531,7 +659,7 @@ func _announce(delta: float) -> void:
 		return
 	_beacon_wait = 1.0
 	var message := JSON.stringify({"game": "dirtrace", "id": _game_id, "protocol": PROTOCOL,
-		"name": players[1].name, "players": players.size(), "racing": phase == Phase.RACE, "port": port}).to_utf8_buffer()
+		"name": players[1].name, "players": players.size(), "racing": phase == Phase.RACE, "port": port, "browsers": _door != null}).to_utf8_buffer()
 	# Loopback as well, for two copies on one computer.
 	for address in ["255.255.255.255", "127.0.0.1"]:
 		_beacon.set_dest_address(address, BEACON_PORT)
@@ -576,7 +704,7 @@ func _listen() -> void:
 			continue
 		var id := str(data.get("id"))
 		var entry := {"name": clean_name(str(data.get("name", ""))), "players": int(data.get("players", 1)),
-			"racing": bool(data.get("racing", false)), "address": from, "port": clampi(int(data.get("port", PORT)), 1, 65535)}
+			"racing": bool(data.get("racing", false)), "browsers": bool(data.get("browsers", false)), "address": from, "port": clampi(int(data.get("port", PORT)), 1, 65535)}
 		if games.has(id):
 			entry.address = games[id].address   # it is heard on more than one address; stay with one
 			var old: Dictionary = games[id].duplicate()
@@ -610,3 +738,9 @@ static func local_addresses() -> Array:
 static func _is_private(a: String) -> bool:
 	var p := a.split(".")
 	return p.size() == 4 and (p[0] == "10" or (p[0] == "192" and p[1] == "168") or (p[0] == "172" and int(p[1]) >= 16 and int(p[1]) <= 31))
+
+
+## What to open in a browser to join: "192.168.1.20:8060". Empty when browsers can't.
+func browser_address() -> String:
+	var mine := local_addresses()
+	return "" if _door == null or mine.is_empty() else "%s:%d" % [mine[0], _door.plain_port]

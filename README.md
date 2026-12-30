@@ -38,11 +38,31 @@ hosts and picks track, laps and AI; the others see the game listed or type the h
 24576). Up to eight vehicles, AI in the empty places. Someone who joins during a race waits in the lobby; the host can
 press Esc and start again with them. Every computer needs the same version of the game (`Net.PROTOCOL`).
 
+**From a browser:** if `build/web` is there, hosting lets in anyone on the network with just a browser. They open the
+address the lobby shows (`http://<host>:8062`, which sends them on to https on 8063), accept the certificate warning and
+choose JOIN THE GAME. Browsers have only Rustback Ridge, so a race with one is run there, with six vehicles unless
+there are more players. A browser tab has to stay visible.
+
 - `scripts/net.gd` (autoload `Net`): lobby, start, shared clock, all messages. `net_menu.gd` is the menu and lobby.
 - Each machine drives its own vehicle and settles its crashes, laps and finish time; the host also drives the AI and
   sends the final order. `net_state.gd` is one vehicle's state, 82 bytes, 30 times a second.
 - `scripts/remote_driver.gd` steers a vehicle that another machine drives: here it is still a full physics body.
+- `scripts/web_door.gd` serves the web version and the game's WebSocket on one https port, with a certificate it makes
+  itself: browsers give a game sound only on a secure page. `tools/web_join.mjs` joins with a real, invisible Chrome.
 - `python3 tools/net_test.py [scenario ...]` races copies on this computer without graphics and compares what they say.
+
+## In a browser
+
+    tools/web_build.sh                     # -> build/web, one track; build again after every change to the game
+    python3 tools/serve_web.py             # solo, on this computer: http://127.0.0.1:8060
+
+- `scripts/lite.gd`: the lighter picture. Draw calls are what a browser is short of (9,400 a frame before, about 560 now):
+  fewer rivals, one shadow for each part, scenery that ends sooner.
+- `tools/bake_light.gd` joins each vehicle mesh into one surface with half the triangles; `shaders/vehicle_light.gdshader`
+  draws them, with the materials' numbers from `VehicleMaterials.light`. A new material must be added to `ROLES` there.
+- `tools/web_smoke.mjs` races in an invisible Chrome and reports frame rate, errors and pictures (`CALLS=1` counts draw calls,
+  `PROFILE=1` shows where the time goes). `tools/draw_census.tscn` lists what the scene is made of.
+- `assets/fonts/Symbols.ttf`: arrows and controller buttons, drawn by `tools/make_symbols_font.py`.
 
 ## Layout
 

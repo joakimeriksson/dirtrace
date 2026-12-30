@@ -70,10 +70,12 @@ func _ready() -> void:
 	if "--host" in OS.get_cmdline_user_args() and not _host_asked:
 		# godot --path . -- --host: straight into a lobby that waits for players.
 		_host_asked = true
-		if Net.host(str(Settings.get_value("game/player_name")), Game.vehicle_id) != OK:
+		if Net.host(str(Settings.get_value("game/player_name")), Game.vehicle_id, WebDoor.site() != "") != OK:
 			Net.notice = "Could not open a game. Is another one already running on this computer?"
 	# Back from a network race: into the lobby, or to hear why there isn't one any more.
-	if Net.is_active() or Net.notice != "":
+	# So does a browser on a page that a host handed out: that is what it came for.
+	if Net.is_active() or Net.notice != "" or OS.has_feature("web") and Net.available() and not Net.page_opened:
+		Net.page_opened = true
 		_open_net.call_deferred()
 	elif Game.autopilot() and not OS.has_environment("DR_NET"):
 		Game.start_race.call_deferred(Game.vehicle_id)
@@ -129,8 +131,8 @@ func _build_ui() -> void:
 	preload("res://scripts/hud.gd").pin(_menu, Vector2(0.5, 1), Vector2(-300, -490), Vector2(600, 310))
 	_ui.add_child(_menu)
 	for item in [["RACE", func(): _set_mode(TRACKS)], ["MULTIPLAYER", _open_net], ["SETTINGS", _open_settings], ["QUIT", func(): get_tree().quit()]]:
-		if OS.has_feature("web") and item[0] in ["MULTIPLAYER", "QUIT"]:
-			continue   # a page can't open a game to others, nor close itself
+		if item[0] == "MULTIPLAYER" and not Net.available() or item[0] == "QUIT" and OS.has_feature("web"):
+			continue   # an ordinary page has no game to join, and can't close itself
 		var b := SettingsMenu.make_button(item[0], 52)
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.pressed.connect(item[1])
@@ -280,7 +282,7 @@ func _open_settings() -> void:
 		_settings = null
 		_press.visible = true
 		_set_mode(LOGO)
-		(_menu.get_child(1 if OS.has_feature("web") else 2) as Button).grab_focus.call_deferred())
+		(_menu.get_child(2 if Net.available() else 1) as Button).grab_focus.call_deferred())
 
 
 func _open_net() -> void:

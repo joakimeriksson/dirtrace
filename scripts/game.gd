@@ -34,7 +34,14 @@ static var _net_difficulty := ""   ## the host's choice, during a network race
 
 
 func _ready() -> void:
+	if Lite.on:
+		# Arrows and controller buttons: elsewhere the system has them.
+		for font: FontFile in [load("res://assets/fonts/Oswald.ttf"), load("res://assets/fonts/BlackOpsOne-Regular.ttf")]:
+			font.fallbacks = [load("res://assets/fonts/Symbols.ttf")]
 	if OS.has_feature("web"):
+		# Browsers stumble for a tenth of a second now and then: make up for it, or in a network race
+		# the others see this vehicle fall back.
+		Engine.max_physics_steps_per_frame = 20
 		# Dev: DR_ switches in the address, since a browser has no environment: ?DR_AUTOPILOT=1
 		for pair in str(JavaScriptBridge.eval("location.search.slice(1)", true)).split("&"):
 			if pair.begins_with("DR_"):

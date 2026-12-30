@@ -44,7 +44,7 @@ func _move() -> void:
 		Net.setup.laps = 1
 		Net.setup.track = maxi(Game.TRACKS.find(Game.track_id), 0)
 		Net.setup.ai = OS.get_environment("DR_NET_AI") != "0"
-		print("Host: ", error_string(Net.host("Host", Game.vehicle_id)))
+		print("Host: ", error_string(Net.host("Host", Game.vehicle_id, OS.has_environment("DR_NET_BROWSERS"))))
 	else:
 		_wait = maxf(float(OS.get_environment("DR_NET_LATE")), 1.5)
 
@@ -97,11 +97,14 @@ func _process(delta: float) -> void:
 					print("Found %s's game" % g.name)
 					_joined = true
 					Net.stop_looking()
-					Net.join(g.address, "Guest", Game.vehicle_id, g.port)
+					Net.join(g.address, "Guest", Game.vehicle_id, g.port, g.browsers)
 					break
 			return
 		_joined = true
-		Net.join(_role, "Guest", Game.vehicle_id, _port)
+		if _role == "wss":
+			Net.unsafe_join("wss://127.0.0.1:%d/play" % (_port + WebDoor.SECURE_PORT - Net.PORT), "Guest", Game.vehicle_id)
+		else:
+			Net.join(_role, "Guest", Game.vehicle_id, _port)
 	if _role == "host" and Net.phase == Net.Phase.LOBBY and _wait <= 0.0 and (_races == 0 or Net.players.size() >= maxi(int(OS.get_environment("DR_NET_PLAYERS")), 1)):
 		if _races == 0:
 			Net.leave()

@@ -10,7 +10,7 @@ TEX=${TEX:-512}
 mkdir -p $SRC build/web
 rsync -a --delete --exclude .git --exclude /out --exclude /build --exclude /docs --exclude /tools --exclude /.godot \
   --exclude '/tracks/thunderhead' --exclude '/tracks/sludge' --exclude '/tracks/frostbite' --exclude '/tracks/skyfire' \
-  --exclude '/assets/terrain/*.png' --exclude '/assets/terrain/snow_*' --exclude '/export_presets.cfg' \
+  --exclude '/assets/terrain/*.png' --exclude '/assets/terrain/snow_*' --exclude '/export_presets.cfg' --exclude '/models/vehicles_light' \
   --exclude 'race_dnb2*' --exclude 'race_dnb3*' --exclude 'race_dnb4*' --exclude 'race_rust1*' --exclude 'race_rust2*' --exclude 'race_rust3*' \
   ./ $SRC/
 for f in albedo_rough normal; do
@@ -27,6 +27,8 @@ cp ~/work/godotgame/addons/gamesynth/bin/brusverk_godot.wasm $SRC/addons/gamesyn
 cp tools/web_export_presets.cfg $SRC/export_presets.cfg
 mkdir -p $SRC/build && touch $SRC/build/.gdignore
 godot --headless --path $SRC --import 2>&1 | grep -E 'SCRIPT ERROR|Parse Error' || true
+mkdir -p $SRC/tools && cp tools/bake_light.gd $SRC/tools/
+[ -n "$(find models/vehicles tools/bake_light.gd -newer $SRC/models/vehicles_light/rig.scn 2>/dev/null; [ -f $SRC/models/vehicles_light/rig.scn ] || echo new)" ] && godot --headless --path $SRC -s tools/bake_light.gd 2>&1 | grep -E '^light|SCRIPT ERROR|at:.*bake'
 rm -rf build/web && mkdir -p build/web
 godot --headless --path $SRC --export-release Web $PWD/build/web/index.html 2>&1 | grep -E 'ERROR|WARNING' | sort | uniq -c || true
 ls -la build/web

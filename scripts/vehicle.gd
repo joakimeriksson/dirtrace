@@ -129,6 +129,7 @@ var _warned := false
 var _static_comp := 0.0
 var _gravity := 14.0
 var _dirt_meshes: Array[GeometryInstance3D] = []
+var _light: ShaderMaterial        ## the whole vehicle's, in a browser
 
 
 func _ready() -> void:
@@ -174,9 +175,14 @@ func _ready() -> void:
 ## Model if there is one, else a grey-box; then the wheels and the chassis collider from it.
 func _build_visual() -> void:
 	var path: String = def.get("model", "")
+	if Lite.on and ResourceLoader.exists(Lite.model(path)):
+		path = Lite.model(path)
 	if path != "" and ResourceLoader.exists(path):
 		_visual = (load(path) as PackedScene).instantiate()
 		VehicleMaterials.apply(_visual, paint)
+		_light = _visual.get_meta("light", null)
+		if _light:
+			_light.set_shader_parameter("dust_color", dust_color)
 	else:
 		_visual = _greybox()
 	_visual.name = "Visual"
@@ -945,6 +951,10 @@ func _accumulate_dirt(delta: float, speed_ratio: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _light:
+		_light.set_shader_parameter("dirt", dirt)
+		_light.set_shader_parameter("mud", mud)
+		_light.set_shader_parameter("charred", damage)
 	for mi in _dirt_meshes:
 		mi.set_instance_shader_parameter("dirt", dirt)
 		mi.set_instance_shader_parameter("mud", mud)

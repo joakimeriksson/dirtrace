@@ -108,6 +108,10 @@ func _ready() -> void:
 		_demo_setup()
 	else:
 		_mark_player()
+	if Lite.on:
+		await Lite.rehearse(self, scenery)
+		if not is_inside_tree():
+			return
 	if _net:
 		hud.note("Waiting until everyone has loaded the track", 120.0)
 		Net.race_loaded(self)

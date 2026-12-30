@@ -6,6 +6,10 @@ extends RefCounted
 ## triplanar in object space because the models carry no UVs.
 
 const TEX := "res://assets/textures/"
+## Every material a vehicle can have, by number: the browser's models carry these (tools/bake_light.gd).
+const ROLES := ["paint", "accent", "metal", "rust", "rubber", "chrome", "dark", "leather", "cloth", "skin", "bone", "lamp", "amber",
+	"goggle", "white", "black", "plastic", "alloy", "gunmetal", "gold", "jersey", "jersey2", "pants", "kit_black", "glove", "strap",
+	"boot", "boot2", "helmet", "helmet2", "glass", "taillamp"]
 static var _cache := {}
 
 
@@ -181,11 +185,69 @@ static func role(name: String) -> Material:
 	return m
 
 
+## The material a model's `role` gets on a vehicle painted in `color`.
+static func _for_role(role_name: String, color: Color, moulded: bool) -> Material:
+	match role_name:
+		"paint":
+			return plastic(color) if moulded else paint(color)
+		"accent":
+			return plastic(Color(0.13, 0.13, 0.14)) if moulded else accent(color)
+	var mat := kit(role_name, color)
+	return mat if mat else role(role_name)
+
+
+## All of them in one, for the browser's models (shaders/vehicle_light.gdshader). One for each
+## vehicle, since it also holds how dirty that vehicle is.
+static func light(color: Color, moulded: bool) -> ShaderMaterial:
+	const SCANS := {"metal": Color(0.42, 0.41, 0.39), "rust": Color(0.36, 0.2, 0.12), "dark": Color(0.12, 0.105, 0.095)}   # what the textures come to
+	var base := PackedVector4Array()
+	var rim := PackedVector4Array()
+	var kind := PackedVector4Array()
+	for name in ROLES:
+		var m := _for_role(name, color, moulded)
+		var c := Color(0.5, 0.5, 0.5)
+		var e := Color(0.4, 0.38, 0.35)
+		var glow := 0.0
+		var edge_metal := 0.0
+		var k := Vector4(0.0, 0.6, 0.3, 0.6)
+		if m is StandardMaterial3D:
+			c = SCANS.get(name, m.albedo_color)
+			k = Vector4(m.metallic, 0.7 if SCANS.has(name) else m.roughness, 0.3 if SCANS.has(name) else 0.0, 0.5)
+			glow = m.emission_energy_multiplier if m.emission_enabled else 0.0
+		elif m is ShaderMaterial:
+			var get_or := func(key: String, other): return other if m.get_shader_parameter(key) == null else m.get_shader_parameter(key)
+			c = get_or.call("paint", get_or.call("color", c))
+			match m.shader.resource_path.get_file():
+				"vehicle_paint.gdshader":
+					k = Vector4(0.1, 0.42, 0.5, 0.45)
+					c = c.lerp(Color(0.72, 0.68, 0.62), 0.14)   # the worn sheet shows through
+					e = Color(0.34, 0.24, 0.18)
+				"race_plastic.gdshader":
+					k = Vector4(0.0, 0.85 - float(get_or.call("gloss", 0.45)) * 0.8, 0.3, 0.5)
+					e = c.lerp(Color(0.6, 0.58, 0.55), 0.4)
+				"kit_cloth.gdshader":
+					k = Vector4(0.0, 0.95, 0.0, float(get_or.call("grime", 0.5)))
+				_:
+					k = Vector4(get_or.call("metal", 0.0), get_or.call("rough", 0.5), get_or.call("edge", 0.5), get_or.call("grime", 0.6))
+					e = get_or.call("edge_color", e)
+					edge_metal = get_or.call("edge_metal", 0.0)
+		c = c.srgb_to_linear()
+		e = e.srgb_to_linear()
+		base.append(Vector4(c.r, c.g, c.b, glow))
+		rim.append(Vector4(e.r, e.g, e.b, edge_metal))
+		kind.append(k)
+	base.resize(40)
+	rim.resize(40)
+	kind.resize(40)
+	return FxLib.shader("res://shaders/vehicle_light.gdshader", {"base": base, "rim": rim, "kind": kind})
+
+
 ## Swap a model's imported materials for the game's, painting the body in `color` and the
 ## livery's `accent` parts in a colour that contrasts with it.
 static func apply(root: Node, color: Color) -> void:
 	# Bikes and quads wear moulded plastic; only sheet metal is painted and rusts.
 	var moulded := root.find_child("rider_torso", true, false) != null
+	var whole: ShaderMaterial = null
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh := (mi as MeshInstance3D).mesh
 		if mesh == null:
@@ -196,14 +258,12 @@ static func apply(root: Node, color: Color) -> void:
 				continue
 			var role_name := src.resource_name.get_slice(".", 0)
 			var mat: Material
-			match role_name:
-				"paint":
-					mat = plastic(color) if moulded else paint(color)
-				"accent":
-					mat = plastic(Color(0.13, 0.13, 0.14)) if moulded else accent(color)
-				_:
-					mat = kit(role_name, color)
-					if mat == null:
-						mat = role(role_name)
+			if role_name == "merged":
+				if whole == null:
+					whole = light(color, moulded)
+					root.set_meta("light", whole)
+				mat = whole
+			else:
+				mat = _for_role(role_name, color, moulded)
 			if mat:
 				(mi as MeshInstance3D).set_surface_override_material(s, mat)

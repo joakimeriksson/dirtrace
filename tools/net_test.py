@@ -19,6 +19,9 @@ SCENARIOS = {
     "wrecks": (2, {"DR_NET_WRECK": "8"}, [{"DR_VEHICLE": "bike", "DR_NET_WRECK": "11"}], None),
     # A whole lap, driven for real: about two minutes.
     "full": (2, {"DR_NET_SHORT": "0"}, [{"DR_NET_SHORT": "0", "DR_VEHICLE": "rally"}], None),
+    # Over WebSockets, for browsers: one guest tries the usual kind first, one comes in by the page's secure port.
+    "browsers": (3, {"DR_NET_BROWSERS": "1", "DR_TRACK": "skyfire"}, [{}, {"DR_NET": "wss", "DR_LITE": "1"}], None),
+    "browser_leaves": (3, {"DR_NET_BROWSERS": "1"}, [{}, {"DR_NET": "wss", "DR_LITE": "1", "DR_NET_QUIT": "12"}], None),
     "restart": (2, {"DR_NET_RESTART": "1"}, [{}, {"DR_NET_LATE": "16"}], None),
 }
 MAX_JERK = 0.5      # metres in one physics step
